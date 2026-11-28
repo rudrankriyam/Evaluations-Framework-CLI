@@ -32,13 +32,13 @@ public enum OfflineHarness {
             withIntermediateDirectories: true
         )
 
-        var result = try await OfflineFixtures.evaluation.run(
+        let result = try await OfflineFixtures.evaluation.run(
             info: [
                 "fixture": "EvaluationsLab",
-                "lane": "deterministic-offline"
+                "lane": "deterministic-offline",
+                "producer": "EvaluationsLabCLI"
             ]
         )
-        result.reportMetadata["producer"] = "EvaluationsLabCLI"
 
         let jsonURL = try result.saveJSON(to: outputDirectory)
         let loadedJSON = try EvaluationResult.loadJSON(from: jsonURL)

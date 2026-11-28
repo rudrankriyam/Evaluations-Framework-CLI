@@ -34,8 +34,9 @@ struct OfflineEvaluationTests {
             try? FileManager.default.removeItem(at: directory)
         }
 
-        var result = try await OfflineFixtures.evaluation.run()
-        result.reportMetadata["lane"] = "persistence"
+        let result = try await OfflineFixtures.evaluation.run(
+            info: ["lane": "persistence"]
+        )
 
         let jsonURL = try result.saveJSON(to: directory)
         let jsonData = try Data(contentsOf: jsonURL)
@@ -44,6 +45,7 @@ struct OfflineEvaluationTests {
         let loaded = try EvaluationResult.loadJSON(from: jsonURL)
         #expect(loaded.resultID == result.resultID)
         #expect(loaded.evaluationID == result.evaluationID)
+        #expect(loaded.evaluationInfo["lane"] == "persistence")
         #expect(loaded.detailed.rows.count == result.detailed.rows.count)
 
         let linesURL = directory.appending(

@@ -41,7 +41,7 @@ private struct SingleSampleVarianceEvaluation: Evaluation {
     }
 }
 
-@Suite("Beta 4 persistence boundaries")
+@Suite("Evaluation result persistence boundaries")
 struct PersistenceEdgeCaseTests {
     @Test("Default JSON data round-trips through the data initializer")
     func defaultJSONDataRoundTrip() async throws {
@@ -56,19 +56,20 @@ struct PersistenceEdgeCaseTests {
 
     @Test("Metadata-inclusive JSON data round-trips")
     func metadataInclusiveJSONDataRoundTrip() async throws {
-        var result = try await OfflineFixtures.evaluation.run()
-        result.reportMetadata["lane"] = "metadata-inclusive"
+        let result = try await OfflineFixtures.evaluation.run()
+        let columnOrdering = try #require(result.reportMetadata["ColumnOrdering"] as? [String])
+        #expect(columnOrdering.contains("exact_match"))
 
         let data = try result.jsonData(includeReportMetadata: true)
         let object = try #require(
             JSONSerialization.jsonObject(with: data) as? [String: Any]
         )
         let metadata = try #require(object["reportMetadata"] as? [String: Any])
-        #expect(metadata["lane"] as? String == "metadata-inclusive")
+        #expect(metadata["ColumnOrdering"] as? [String] == columnOrdering)
 
         let loaded = try EvaluationResult(jsonData: data)
         #expect(loaded.resultID == result.resultID)
-        #expect(loaded.reportMetadata["lane"] as? String == "metadata-inclusive")
+        #expect(loaded.reportMetadata["ColumnOrdering"] as? [String] == columnOrdering)
     }
 
     @Test("Metadata-inclusive JSON and JSON Lines files round-trip")
@@ -85,8 +86,9 @@ struct PersistenceEdgeCaseTests {
             try? FileManager.default.removeItem(at: directory)
         }
 
-        var result = try await OfflineFixtures.evaluation.run()
-        result.reportMetadata["lane"] = "metadata-inclusive"
+        let result = try await OfflineFixtures.evaluation.run()
+        let columnOrdering = try #require(result.reportMetadata["ColumnOrdering"] as? [String])
+        #expect(columnOrdering.contains("exact_match"))
 
         let jsonURL = try result.saveJSON(
             to: directory,
@@ -94,10 +96,7 @@ struct PersistenceEdgeCaseTests {
         )
         let loadedJSON = try EvaluationResult.loadJSON(from: jsonURL)
         #expect(loadedJSON.resultID == result.resultID)
-        #expect(
-            loadedJSON.reportMetadata["lane"] as? String
-                == "metadata-inclusive"
-        )
+        #expect(loadedJSON.reportMetadata["ColumnOrdering"] as? [String] == columnOrdering)
 
         let jsonLinesURL = directory.appending(
             path: "metadata-results.jsonl",
@@ -113,7 +112,7 @@ struct PersistenceEdgeCaseTests {
         #expect(loadedLines.count == 2)
         #expect(
             loadedLines.allSatisfy {
-                $0.reportMetadata["lane"] as? String == "metadata-inclusive"
+                $0.reportMetadata["ColumnOrdering"] as? [String] == columnOrdering
             }
         )
     }
