@@ -792,6 +792,17 @@ PY
         'd["idempotencyKey"] == "operation-timeout" and d["state"] == "timedOut"' \
         "timed-out receipt remains inspectable"
 
+    capture "$BIN" run \
+        --results-path "$WORK/clean-exit-results" \
+        --operation-id operation-timeout-clean-exit \
+        --state-directory "$STATE" \
+        --timeout 1 --allow-empty --output json \
+        -- /bin/sh -c "trap 'exit 0' TERM; while :; do /bin/sleep 0.05; done"
+    require_failure "timed-out producer that exits zero"
+    assert_json "$LAST_STDOUT" \
+        'd["process"]["status"] == 0 and d["process"]["terminationReason"] == "timedOut" and d["operationReceipt"]["state"] == "timedOut"' \
+        "graceful producer shutdown preserves the raw status and timeout receipt"
+
     "$BIN" run \
         --results-path "$WORK/interrupted-results" \
         --operation-id operation-interrupted \

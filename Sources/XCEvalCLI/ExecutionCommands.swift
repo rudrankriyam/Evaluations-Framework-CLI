@@ -209,6 +209,9 @@ struct RunCommand: AsyncParsableCommand {
         if process.status != 0 {
             throw ExitCode(process.status)
         }
+        if process.terminationReason != .exited {
+            throw ExitCode.failure
+        }
         if let artifactError {
             if output.format == .text {
                 FileHandle.standardError.write(Data("\(artifactError)\n".utf8))
@@ -581,7 +584,7 @@ struct RunCommand: AsyncParsableCommand {
         artifactsByOutput: [[EvaluationArtifact]],
         process: ProcessResult
     ) -> String? {
-        guard process.status == 0 else {
+        guard process.terminationReason == .exited, process.status == 0 else {
             return nil
         }
         let artifactCount = artifactsByOutput.reduce(0) {
@@ -627,6 +630,9 @@ struct RunCommand: AsyncParsableCommand {
                 "Producer exit status: \(process.status). "
                     + "Collected \(payload.artifacts.count) artifact(s)."
             )
+            if process.terminationReason != .exited {
+                print("Producer termination reason: \(process.terminationReason.rawValue).")
+            }
             for artifact in payload.artifacts {
                 print("- \(artifact.path)")
             }
