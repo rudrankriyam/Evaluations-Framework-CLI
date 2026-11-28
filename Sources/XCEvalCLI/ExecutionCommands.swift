@@ -289,11 +289,15 @@ struct RunCommand: AsyncParsableCommand {
             if let operationID {
                 environment["XCEVAL_OPERATION_ID"] = operationID
             }
-            if target.requirements.contains(where: {
+            let evaluationsRequirements = target.requirements.filter {
                 $0.capability == "apple.evaluations"
-            }) {
-                let installation =
-                    try XcodeLocator.evaluationCapableInstallation()
+            }
+            if !evaluationsRequirements.isEmpty {
+                let installation = try XcodeLocator.evaluationCapableInstallation(
+                    preferredPath: environment["DEVELOPER_DIR"]
+                        ?? ProcessInfo.processInfo.environment["DEVELOPER_DIR"],
+                    minimumVersions: evaluationsRequirements.compactMap(\.minimumVersion)
+                )
                 environment["DEVELOPER_DIR"] =
                     installation.developerDirectory
             }

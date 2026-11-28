@@ -569,6 +569,40 @@ func preservesXcodeDiscoveryPriority() {
         ])
 }
 
+@Test("Xcode export directories discover extensionless result attachments by manifest")
+func loadsManifestNamedEvaluationAttachments() throws {
+    let directory = FileManager.default.temporaryDirectory
+        .appendingPathComponent("xceval-export-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+
+    let attachment = directory.appendingPathComponent("8B9F8FD7-6905-4031-B7B4-BFB5FD583EEE")
+    try Data(fixture.utf8).write(to: attachment)
+    try Data("unrelated".utf8).write(to: directory.appendingPathComponent("OtherAttachment"))
+    let manifest = """
+        [{
+          "attachments": [
+            {
+              "exportedFileName": "\(attachment.lastPathComponent)",
+              "suggestedHumanReadableName": "Evaluation.xcevalresult"
+            },
+            {
+              "exportedFileName": "OtherAttachment",
+              "suggestedHumanReadableName": "Screenshot.png"
+            }
+          ]
+        }]
+        """
+    try Data(manifest.utf8).write(to: directory.appendingPathComponent("manifest.json"))
+
+    #expect(
+        try EvaluationArtifactLoader.artifactFiles(in: directory).map(\.lastPathComponent)
+            == [attachment.lastPathComponent]
+    )
+    let artifacts = try EvaluationArtifactLoader.load(from: directory)
+    #expect(artifacts.map(\.resultID) == ["RESULT-1"])
+}
+
 @Test("Invalid explicit Xcode paths have a distinct error")
 func rejectsInvalidPreferredXcodePath() {
     let missing = FileManager.default.temporaryDirectory

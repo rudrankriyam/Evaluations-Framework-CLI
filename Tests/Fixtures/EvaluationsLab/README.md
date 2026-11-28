@@ -1,6 +1,6 @@
 # EvaluationsLab
 
-Disposable Xcode 27 Beta 4 integration harness for Apple's
+Disposable Xcode 27 integration harness for Apple's
 `Evaluations.framework`.
 
 The fixture contains:
@@ -13,16 +13,17 @@ The fixture contains:
   `.evaluates`, loaders, custom metrics and aggregation, model samples,
   tool trajectories and argument matchers, structured transcripts, and
   result persistence.
-- Four compile-smoke targets cover the Beta 4 Evaluations SDK surface on
+- Four compile-smoke targets cover the Evaluations SDK surface on
   macOS, iOS Simulator, visionOS Simulator, and watchOS Simulator.
 
 ## Generate
 
 The checked local Tuist binary is version `4.202.2`.
+Commands use the selected Xcode. Set `DEVELOPER_DIR` to test a different
+installation.
 
 ```sh
 cd Tests/Fixtures/EvaluationsLab
-DEVELOPER_DIR=/Applications/Xcode-27.0.0-Beta.4.app/Contents/Developer \
 XDG_STATE_HOME="$PWD/.tuist-state" \
 tuist generate --no-open
 ```
@@ -30,7 +31,6 @@ tuist generate --no-open
 ## Deterministic offline lanes
 
 ```sh
-DEVELOPER_DIR=/Applications/Xcode-27.0.0-Beta.4.app/Contents/Developer \
 xcodebuild \
   -project EvaluationsLab.xcodeproj \
   -scheme EvaluationsLabTests \
@@ -39,7 +39,6 @@ xcodebuild \
   CODE_SIGNING_ALLOWED=NO \
   test
 
-DEVELOPER_DIR=/Applications/Xcode-27.0.0-Beta.4.app/Contents/Developer \
 xcodebuild \
   -project EvaluationsLab.xcodeproj \
   -scheme EvaluationsLabCLI \
@@ -51,12 +50,12 @@ xcodebuild \
 
 The default test run does not invoke a model.
 
-## Beta 4 behavior captured by the fixture
+## Framework behavior captured by the fixture
 
 `FrameworkEdgeCaseTests` keeps current framework behavior explicit:
 
 - Default and metadata-inclusive JSON, JSON Lines, and `jsonData` results
-  round-trip successfully in the current Beta 4 runtime.
+  round-trip, including framework-generated report metadata.
 - `JSONLoader` throws `NSCocoaErrorDomain` / `NSFileNoSuchFileError` when its
   file does not exist.
 - A malformed top-level JSON document silently yields no samples.
@@ -65,7 +64,7 @@ The default test run does not invoke a model.
 - `StreamLoader` propagates an error from its source sequence.
 - `EvaluationResult.loadJSON` throws for missing, empty, and malformed files,
   but those errors do not materialize as the public `EvaluationResultsError`
-  cases in this Beta 4 runtime.
+  cases in the tested runtime.
 - Variance and standard deviation over a single numeric sample produce
   non-finite aggregate values, so `saveJSON` fails with `EncodingError`.
   Generated starters therefore use mean, minimum, and maximum by default so a
@@ -86,17 +85,16 @@ metric.
 
 ## Cross-platform compile matrix
 
-Xcode 27 Beta 4 ships `Evaluations.framework` for macOS, iOS, visionOS, and
+Xcode 27 ships `Evaluations.framework` for macOS, iOS, visionOS, and
 watchOS, but not tvOS. Generate the project, then compile each supported
 simulator/host SDK with a distinct DerivedData directory:
 
 ```sh
-DEVELOPER_DIR=/Applications/Xcode-27.0.0-Beta.4.app/Contents/Developer \
 ./Scripts/build-platform-matrix.sh
 ```
 
 The shared smoke source compiles common model samples, trajectory expectations,
-and metrics everywhere. Beta 4 marks the deterministic
+and metrics everywhere. The framework marks the deterministic
 `ToolCallEvaluator(allPass:percentagePass:)` initializer unavailable on
 watchOS, so that constructor is guarded with `#if !os(watchOS)`.
 
@@ -110,9 +108,9 @@ EVALUATIONS_LAB_OUTPUT_DIR="$PWD/.cli-output" \
 ## Single verification entry point
 
 The verification script generates the Tuist project, builds the four-platform
-matrix, runs a focused deterministic macOS verification target, and executes
-the CLI. The focused target keeps release verification independent from
-exploratory edge-case and model-dependent suites:
+matrix, runs the focused and full macOS test targets, exports the evaluation
+attachments, and executes the CLI. The full target skips model-dependent tests
+by default.
 
 ```sh
 ./Scripts/verify-harness.sh
@@ -132,7 +130,6 @@ judge loops, both `makeSamples` overloads, and the invalid-sample generator
 probe use the same explicit opt-in; their constructors remain covered offline.
 
 ```sh
-DEVELOPER_DIR=/Applications/Xcode-27.0.0-Beta.4.app/Contents/Developer \
 xcodebuild \
   -project EvaluationsLab.xcodeproj \
   -scheme EvaluationsLabModelTests \

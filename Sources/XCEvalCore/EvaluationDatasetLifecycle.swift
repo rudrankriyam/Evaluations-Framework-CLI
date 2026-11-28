@@ -270,7 +270,7 @@ private func recordRevision(
         revision > 0,
         revision <= Int64(Int.max)
     else {
-        let invalid = Int(value.doubleValue ?? 0)
+        let invalid = Int(exactly: (value.doubleValue ?? 0).rounded(.towardZero)) ?? 0
         throw EvaluationDatasetLifecycleError.invalidRevision(
             caseID: caseID,
             revision: invalid

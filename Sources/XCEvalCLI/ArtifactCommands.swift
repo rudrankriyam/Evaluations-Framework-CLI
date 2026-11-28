@@ -265,6 +265,8 @@ private func textValue(_ value: JSONValue) -> String {
         String(value)
     case .integer(let value):
         String(value)
+    case .unsignedInteger(let value):
+        String(value)
     case .number(let value):
         formattedNumber(value)
     case .string(let value):

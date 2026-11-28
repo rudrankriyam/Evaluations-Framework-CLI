@@ -104,22 +104,63 @@ public enum EvaluationArtifactLoader {
     }
 
     public static func artifactFiles(in directory: URL) throws -> [URL] {
+        try artifactFiles(in: directory, includingJSONLines: true)
+    }
+
+    static func artifactFiles(
+        in directory: URL,
+        includingJSONLines: Bool
+    ) throws -> [URL] {
         guard
             let enumerator = FileManager.default.enumerator(
                 at: directory,
-                includingPropertiesForKeys: [.isRegularFileKey],
+                includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
                 options: [.skipsHiddenFiles]
             )
         else {
             throw EvaluationArtifactLoaderError.cannotEnumerate(directory.path)
         }
 
-        var files: [URL] = []
-        for case let file as URL in enumerator
-        where ["xcevalresult", "jsonl"].contains(file.pathExtension) {
-            files.append(file)
+        var files = Set<URL>()
+        for case let file as URL in enumerator {
+            if file.pathExtension == "xcevalresult"
+                || (includingJSONLines && file.pathExtension == "jsonl")
+            {
+                files.insert(file)
+            } else if file.lastPathComponent == "manifest.json" {
+                files.formUnion(exportedEvaluationFiles(in: file))
+            }
         }
         return files.sorted { $0.path < $1.path }
+    }
+
+    private static func exportedEvaluationFiles(in manifestURL: URL) -> [URL] {
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey]
+        guard
+            let values = try? manifestURL.resourceValues(forKeys: keys),
+            values.isRegularFile == true, values.isSymbolicLink == false,
+            let data = try? Data(contentsOf: manifestURL),
+            let manifest = try? JSONValue.decode(data).arrayValue
+        else {
+            return []
+        }
+        let directory = manifestURL.deletingLastPathComponent()
+        return manifest.flatMap { $0["attachments"]?.arrayValue ?? [] }.compactMap { attachment in
+            guard
+                let name = attachment["exportedFileName"]?.stringValue,
+                !name.isEmpty, !name.hasPrefix("."), !name.contains("/"),
+                let suggestedName = attachment["suggestedHumanReadableName"]?.stringValue,
+                suggestedName.hasSuffix(".xcevalresult")
+            else {
+                return nil
+            }
+            let file = directory.appendingPathComponent(name)
+            let values = try? file.resourceValues(forKeys: keys)
+            guard values?.isRegularFile == true, values?.isSymbolicLink == false else {
+                return nil
+            }
+            return file
+        }
     }
 
     private static func loadFile(_ url: URL) throws -> [EvaluationArtifact] {

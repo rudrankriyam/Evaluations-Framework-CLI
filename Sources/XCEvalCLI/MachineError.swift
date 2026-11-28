@@ -142,6 +142,18 @@ private func classifyMachineError(
             return ("manifest_invalid", false, [:])
         }
     }
+    if let error = error as? XcodeEnvironmentError {
+        switch error {
+        case .invalidMinimumVersion(let version):
+            return ("invalid_xcode_minimum_version", false, ["minimumVersion": .string(version)])
+        case .minimumVersionUnsatisfied(let version, let preferredPath):
+            var details: [String: JSONValue] = ["minimumVersion": .string(version)]
+            if let preferredPath { details["developerDirectory"] = .string(preferredPath) }
+            return ("xcode_minimum_version_unsatisfied", false, details)
+        default:
+            break
+        }
+    }
     if let error = error as? DestructivePathError {
         return (
             "unsafe_output_path",

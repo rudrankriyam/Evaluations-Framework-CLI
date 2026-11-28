@@ -83,7 +83,20 @@ print "==> Exporting Swift Testing evaluation attachments"
     --output-path "$evaluation_export"
 
 exported_result_count="$(
-    find "$evaluation_export" -type f -name '*.xcevalresult' | wc -l | tr -d ' '
+    python3 - "$evaluation_export" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+directory = Path(sys.argv[1])
+manifest = json.loads((directory / "manifest.json").read_text())
+print(sum(
+    (directory / attachment["exportedFileName"]).is_file()
+    and attachment["suggestedHumanReadableName"].endswith(".xcevalresult")
+    for test in manifest
+    for attachment in test["attachments"]
+))
+PY
 )"
 if [[ "$exported_result_count" -lt 1 ]]; then
     print -u2 "ERROR: xcresulttool exported no .xcevalresult attachments."

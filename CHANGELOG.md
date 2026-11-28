@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.0
+
+- Use the selected Xcode for the Evaluations lab and test persistence with
+  the framework's read-only report metadata.
+- Find evaluation attachments through the Xcode export manifest when the
+  exported files use UUID names without extensions.
+- Enforce numeric Xcode minimum versions on declared Evaluations targets before
+  launching the producer, including when the target selects an explicit Xcode.
+- Preserve unsigned 64-bit integers in normalized JSON, artifact identities,
+  and sample keys. IDs derived from previously rounded values change. Recreate
+  affected selections and dataset digests from the original JSON.
+- Use the universal binary and checksum on GitHub Releases to install the
+  current CLI.
+
 ## 0.4.1
 
 - Make `xceval run` exit with a failure after a timeout or cancellation even

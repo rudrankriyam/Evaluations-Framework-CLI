@@ -481,19 +481,28 @@ private func valueDifferences(
             path: path,
             equal: subject == expected
         )
-    case (.integer(let subject), .integer(let expected)):
+    case (.integer, .integer), (.unsignedInteger, .unsignedInteger), (.number, .number):
         return scalarDifference(
-            subject: .integer(subject),
-            expected: .integer(expected),
+            subject: subject,
+            expected: expected,
             path: path,
             equal: subject == expected
         )
-    case (.number(let subject), .number(let expected)):
+    case (.integer(let signed), .unsignedInteger(let unsigned)),
+        (.unsignedInteger(let unsigned), .integer(let signed)):
         return scalarDifference(
-            subject: .number(subject),
-            expected: .number(expected),
+            subject: subject,
+            expected: expected,
             path: path,
-            equal: subject == expected
+            equal: UInt64(exactly: signed) == unsigned
+        )
+    case (.number(let number), .unsignedInteger(let unsigned)),
+        (.unsignedInteger(let unsigned), .number(let number)):
+        return scalarDifference(
+            subject: subject,
+            expected: expected,
+            path: path,
+            equal: UInt64(exactly: number) == unsigned
         )
     case (.integer(let subject), .number(let expected)):
         return scalarDifference(
