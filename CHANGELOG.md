@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1
+
+- Make `xceval run` exit with a failure after a timeout or cancellation even
+  when the producer exits with status zero. Run output and receipts retain
+  the producer's exit status and termination reason.
+
 ## 0.4.0 — 2026-07-31
 
 This release turns `xceval` into a deterministic control plane for external
