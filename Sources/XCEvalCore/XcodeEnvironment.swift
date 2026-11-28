@@ -56,6 +56,24 @@ public enum XcodeLocator {
         preferredPath: String? = nil,
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) throws -> XcodeInstallation {
+        try evaluationCapableInstallation(
+            preferredPath: preferredPath,
+            minimumVersions: [],
+            environment: environment
+        )
+    }
+
+    public static func evaluationCapableInstallation(
+        preferredPath: String? = nil,
+        minimumVersions: [String],
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) throws -> XcodeInstallation {
+        let minimum = try minimumVersions.map { version in
+            guard let components = versionComponents(version) else {
+                throw XcodeEnvironmentError.invalidMinimumVersion(version)
+            }
+            return (version: version, components: components)
+        }.max { $0.components.lexicographicallyPrecedes($1.components) }
         if let preferredPath {
             let developerDirectory = normalizeXcodePath(preferredPath)
             guard isXcodeDeveloperDirectory(developerDirectory) else {
@@ -68,15 +86,43 @@ public enum XcodeLocator {
             preferredPath: preferredPath,
             environment: environment
         )
-        if let match = installations.first(where: {
-            $0.exportsEvaluations && $0.macOSEvaluationsFramework != nil
+        if let match = installations.first(where: { installation in
+            guard installation.exportsEvaluations,
+                installation.macOSEvaluationsFramework != nil
+            else {
+                return false
+            }
+            guard let minimum else { return true }
+            guard let version = installation.version,
+                let components = versionComponents(version)
+            else {
+                return false
+            }
+            return !components.lexicographicallyPrecedes(minimum.components)
         }) {
             return match
+        }
+        if let minimum {
+            throw XcodeEnvironmentError.minimumVersionUnsatisfied(
+                minimum.version,
+                preferredPath: preferredPath
+            )
         }
         if preferredPath != nil {
             throw XcodeEnvironmentError.preferredXcodeDoesNotSupportEvaluations
         }
         throw XcodeEnvironmentError.evaluationsXcodeNotFound
+    }
+
+    private static func versionComponents(_ version: String) -> [Int]? {
+        guard version.wholeMatch(of: /^[0-9]+(?:\.[0-9]+)*$/) != nil else {
+            return nil
+        }
+        let parts = version.split(separator: ".")
+        var components = parts.compactMap { Int($0) }
+        guard components.count == parts.count else { return nil }
+        while components.last == 0 { components.removeLast() }
+        return components
     }
 
     public static func environment(
@@ -292,6 +338,8 @@ public enum XcodeEnvironmentError: LocalizedError, Equatable {
     case evaluationsXcodeNotFound
     case invalidPreferredXcodePath(String)
     case preferredXcodeDoesNotSupportEvaluations
+    case invalidMinimumVersion(String)
+    case minimumVersionUnsatisfied(String, preferredPath: String?)
 
     public var errorDescription: String? {
         switch self {
@@ -307,6 +355,14 @@ public enum XcodeEnvironmentError: LocalizedError, Equatable {
             """
         case .preferredXcodeDoesNotSupportEvaluations:
             "The selected Xcode does not expose Evaluations export tooling."
+        case .invalidMinimumVersion(let version):
+            "Invalid minimum Xcode version '\(version)'. Use a numeric version such as '27.2'."
+        case .minimumVersionUnsatisfied(let version, let preferredPath):
+            if let preferredPath {
+                "The selected Xcode at '\(preferredPath)' must support Evaluations and be \(version) or newer."
+            } else {
+                "No Xcode installation with Evaluations support meets the minimum version \(version)."
+            }
         }
     }
 }

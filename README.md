@@ -77,12 +77,11 @@ The binary runs on macOS 14 or newer. Exporting from `.xcresult` requires an
 Xcode installation that provides `xcresulttool export evaluations`, currently
 Xcode 27.
 
-Homebrew is the primary install path:
-
-```bash
-brew tap rudrankriyam/tap
-brew install xceval
-```
+Download the current macOS universal binary and its checksum from
+[GitHub Releases](https://github.com/rudrankriyam/Evaluations-Framework-CLI/releases/latest).
+In the download directory, run `shasum -a 256 --check xceval_<version>_checksums.txt`
+with the version substituted. Install the verified binary as `xceval` in a
+directory on your `PATH` and make it executable.
 
 ## Swift Library Products
 
@@ -93,14 +92,14 @@ The package publishes two library products alongside the executable:
   selection manifests, operation receipts, and structured errors.
 - `XCEvalCore` exposes the existing artifact, analysis, pipeline, Xcode, and
   process utilities plus target, dataset, authoring, provenance, and safety
-  primitives. Its API is experimental while `xceval` remains pre-1.0.
+  primitives. Use `XCEvalFormat` for the documented interchange contracts.
 
 Add the package and select only the product your target needs:
 
 ```swift
 .package(
     url: "https://github.com/rudrankriyam/Evaluations-Framework-CLI.git",
-    from: "0.4.0"
+    from: "1.0.0"
 )
 ```
 
@@ -148,7 +147,7 @@ xceval pipeline
 # Inspect the exact installed Beta framework and typecheck every recipe.
 xceval api show ModelJudgeEvaluator
 xceval api example tool-call --type-name SearchToolEvaluation
-xceval api verify --xcode /Applications/Xcode-27.0.0-Beta.4.app
+xceval api verify --xcode /Applications/Xcode.app
 
 # Print supported operations and producer-owned boundaries.
 xceval capabilities --output json
@@ -418,6 +417,11 @@ structural differences, aggregate deltas, and per-sample classifications.
 added, removed, or unjoinable; duplicate or missing keys are never silently
 joined.
 
+Normalized JSON and canonical keys preserve unsigned 64-bit integers as exact
+JSON numbers. Consumers should use an integer-capable JSON decoder for these
+values. Recreate selections and dataset digests from the original data if an
+earlier version rounded a value beyond the signed 64-bit range.
+
 `--output raw-json` returns Apple's document unchanged. This gives automation a
 stable default while preserving an escape hatch as Apple's beta schema evolves.
 
@@ -444,6 +448,8 @@ A direct `EvaluationResult.saveJSON` call creates a plain JSON document with the
 Swift Testing's `.evaluates` trait attaches that file to a test. Xcode stores
 the attachment inside `.xcresult`; `xceval export` invokes Apple's public
 `xcresulttool` command and returns both the exported files and `manifest.json`.
+Use `xceval list` on the export directory to load its evaluation attachments,
+including UUID-named files identified by the manifest.
 
 ## Xcode Framework Folders
 
@@ -567,8 +573,11 @@ For export and schema commands, `xceval` checks:
 3. `xcode-select --print-path`
 4. Xcode apps under `/Applications`, `~/Applications`, and `~/Downloads`
 
-This supports side-by-side beta installations without changing the system-wide
-selected Xcode.
+For a declared target with an `apple.evaluations` requirement, `run` checks
+the numeric Xcode `minimumVersion` before launching the producer. A
+`DEVELOPER_DIR` set for the target or CLI process selects that installation.
+Otherwise, discovery tries capable installations in order until one meets the
+minimum.
 
 ## Executable Xcode 27 Lab
 
@@ -578,7 +587,6 @@ the generated project and Derived Data are ignored.
 
 ```bash
 EVALUATIONS_LAB_REQUIRE_TOOLCHAIN=1 \
-DEVELOPER_DIR=/Applications/Xcode-27.0.0-Beta.4.app/Contents/Developer \
 Tests/Fixtures/EvaluationsLab/Scripts/verify-harness.sh
 ```
 
@@ -602,7 +610,6 @@ synthetic-generation runtime lanes remain explicit opt-ins:
 
 ```bash
 EVALUATIONS_LAB_RUN_MODEL_TESTS=1 \
-DEVELOPER_DIR=/Applications/Xcode-27.0.0-Beta.4.app/Contents/Developer \
 xcodebuild \
   -project Tests/Fixtures/EvaluationsLab/EvaluationsLab.xcodeproj \
   -scheme EvaluationsLabTests \
@@ -613,11 +620,12 @@ xcodebuild \
 Compile coverage is not presented as model-runtime proof, and simulator builds
 are not presented as physical-device execution.
 
-## Beta Compatibility
+## Framework verification
 
 The release fixture verifies default and metadata-inclusive `saveJSON`,
-`jsonData`, and JSONL round trips against Xcode 27 Beta 4. It also captures beta
-edge behavior instead of assuming ideal failures: a malformed element can make
+`jsonData`, and JSONL round trips using the selected Xcode 27 installation.
+Set `DEVELOPER_DIR` to test a specific installation. The fixture checks loader
+edge cases where a malformed element can make
 `JSONLoader` drop valid siblings, a malformed top-level document can yield an
 empty loader, and public load errors do not consistently materialize as
 `EvaluationResultsError`.
@@ -625,7 +633,7 @@ empty loader, and public load errors do not consistently materialize as
 `xceval` therefore keeps persisted JSON as its automation boundary, performs
 its own structural validation, and preserves unknown fields. The disposable
 Tuist lab under `Tests/Fixtures/EvaluationsLab` is the executable compatibility
-specification for the currently installed beta.
+specification for the installed framework.
 
 ## Apple Resources
 

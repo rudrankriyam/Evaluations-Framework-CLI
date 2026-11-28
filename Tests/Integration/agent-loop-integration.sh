@@ -479,6 +479,31 @@ test_artifact_content_ids() {
     assert_same_json_value "$first" "$inspect" \
         'a["artifacts"][0]["artifactID"] == b["artifact"]["artifactID"]' \
         "artifact content ID is consistent across commands"
+
+    local large_baseline="$WORK/large-id-baseline.xcevalresult"
+    local large_candidate="$WORK/large-id-candidate.xcevalresult"
+    printf '%s\n' '{"results":[{"Input":{"id":9223372036854775808}}]}' >"$large_baseline"
+    printf '%s\n' '{"results":[{"Input":{"id":9223372036854775809}}]}' >"$large_candidate"
+    "$BIN" inspect "$large_baseline" --output json >"$first"
+    "$BIN" inspect "$large_candidate" --output json >"$candidate"
+    assert_same_json_value "$first" "$candidate" \
+        'a["artifact"]["artifactID"] != b["artifact"]["artifactID"] and a["artifact"]["samples"][0]["input"]["id"] == 9223372036854775808 and b["artifact"]["samples"][0]["input"]["id"] == 9223372036854775809' \
+        "adjacent unsigned 64-bit integers retain distinct artifact identities"
+    "$BIN" compare "$large_baseline" "$large_candidate" \
+        --include-samples --sample-key /id --output json >"$inspect"
+    assert_json "$inspect" \
+        '[(x["classification"], x["key"]["value"]) for x in d["samples"]] == [("removed", "9223372036854775808"), ("added", "9223372036854775809")]' \
+        "sample comparison keeps adjacent unsigned 64-bit keys distinct"
+    "$BIN" compare "$large_baseline" "$large_candidate" \
+        --include-samples --output json >"$inspect"
+    assert_json "$inspect" \
+        '[x["classification"] for x in d["samples"]] == ["removed", "added"]' \
+        "canonical input digests keep adjacent unsigned 64-bit samples distinct"
+    printf '%s\n' '{"results":[{"Input":{"id":9007199254740993}}]}' |
+        "$BIN" inspect - --output json >"$inspect"
+    assert_json "$inspect" \
+        'd["artifact"]["artifactID"] == "sha256:edbbe861f08bd9bc3daeaf8e90a6cb74618f1b48a5f56ecf80d007665aeaf4da"' \
+        "artifact identity remains stable for signed 64-bit keys"
 }
 
 test_targets() {
@@ -510,6 +535,70 @@ test_targets() {
     assert_json "$LAST_STDOUT" \
         'd["schemaVersion"] == "xceval.error/v1" and d["error"]["code"] == "target_not_found" and d["error"]["details"]["targetID"] == "missing.target"' \
         "unknown target is a structured error"
+}
+
+test_target_toolchain_requirements() {
+    local selected_xcode="${DEVELOPER_DIR:-$(xcode-select -p 2>/dev/null || true)}"
+    local installed_version=""
+    local resolved_xcode=""
+    if [[ -n "$selected_xcode" ]] &&
+        "$BIN" api list --xcode "$selected_xcode" --output json >"$LAST_STDOUT" 2>/dev/null
+    then
+        installed_version="$(python3 -c 'import json, sys; print(json.load(sys.stdin)["source"]["xcodeVersion"])' <"$LAST_STDOUT")"
+        resolved_xcode="$(python3 -c 'import json, sys; print(json.load(sys.stdin)["source"]["frameworkPath"].rsplit("/Platforms/", 1)[0])' <"$LAST_STDOUT")"
+    fi
+
+    python3 - "$WORK" "$selected_xcode" "$installed_version" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+developer_dir, version = sys.argv[2:]
+for name, minimum, toolchain in [
+    ("unavailable", "999.0", None),
+    ("malformed", "27.beta", None),
+    ("explicit-unavailable", "999.0", developer_dir),
+    ("explicit-satisfied", version + ".0", developer_dir),
+]:
+    target = {
+        "id": "toolchain",
+        "kind": "command",
+        "argv": ["/bin/sh", "-c", "printf '%s' \"$DEVELOPER_DIR\" > producer-ran"],
+        "outputs": [{"role": "results", "path": "toolchain-results", "format": "xcevalresult"}],
+        "requirements": [{"capability": "apple.evaluations", "minimumVersion": minimum}],
+    }
+    if toolchain:
+        target["environment"] = {"inherit": [], "set": {"DEVELOPER_DIR": toolchain}}
+    (root / f"{name}.json").write_text(
+        json.dumps({"schemaVersion": "xceval.targets/v1", "targets": [target]})
+    )
+PY
+
+    capture "$BIN" run toolchain --targets "$WORK/unavailable.json" --allow-empty --output json
+    require_failure "unavailable minimum Xcode version"
+    assert_json "$LAST_STDOUT" \
+        'd["error"]["code"] == "xcode_minimum_version_unsatisfied" and d["error"]["details"]["minimumVersion"] == "999.0"' \
+        "no qualifying Xcode produces a structured preflight error"
+    capture "$BIN" run toolchain --targets "$WORK/malformed.json" --allow-empty --output json
+    require_failure "malformed minimum Xcode version"
+    assert_json "$LAST_STDOUT" \
+        'd["error"]["code"] == "invalid_xcode_minimum_version" and d["error"]["details"]["minimumVersion"] == "27.beta"' \
+        "nonnumeric requirements produce a structured preflight error"
+    test ! -e "$WORK/producer-ran"
+
+    if [[ -n "$installed_version" ]]; then
+        capture "$BIN" run toolchain --targets "$WORK/explicit-unavailable.json" --allow-empty --output json
+        require_failure "explicit Xcode below minimum"
+        assert_json "$LAST_STDOUT" \
+            'd["error"]["code"] == "xcode_minimum_version_unsatisfied" and "developerDirectory" in d["error"]["details"]' \
+            "minimum version applies to explicit Xcode"
+        test ! -e "$WORK/producer-ran"
+        capture "$BIN" run toolchain --targets "$WORK/explicit-satisfied.json" --allow-empty --output json
+        require_success "explicit Xcode meets numeric minimum"
+        assert_file_exists "$WORK/producer-ran" "matching explicit Xcode launches the producer"
+        test "$(cat "$WORK/producer-ran")" = "$resolved_xcode"
+    fi
 }
 
 test_selection_manifests() {
@@ -1037,6 +1126,7 @@ run_group() {
 run_group contracts test_stable_errors_and_contracts
 run_group artifact-ids test_artifact_content_ids
 run_group targets test_targets
+run_group target-toolchain test_target_toolchain_requirements
 run_group selections test_selection_manifests
 run_group sample-compare test_sample_compare
 run_group delta-gates test_delta_gates

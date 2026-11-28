@@ -5,8 +5,7 @@ set -euo pipefail
 script_directory=${0:A:h}
 fixture_directory=${script_directory:h}
 expected_tuist_version=4.202.2
-default_developer_directory=/Applications/Xcode-27.0.0-Beta.4.app/Contents/Developer
-developer_directory="${DEVELOPER_DIR:-$default_developer_directory}"
+developer_directory="${DEVELOPER_DIR:-$(/usr/bin/xcode-select -p 2>/dev/null || true)}"
 require_toolchain="${EVALUATIONS_LAB_REQUIRE_TOOLCHAIN:-0}"
 
 function skip_or_fail {
@@ -21,6 +20,9 @@ function skip_or_fail {
     exit 0
 }
 
+if [[ "$developer_directory" == *.app ]]; then
+    developer_directory="$developer_directory/Contents/Developer"
+fi
 xcodebuild_path="$developer_directory/usr/bin/xcodebuild"
 if [[ ! -x "$xcodebuild_path" ]]; then
     skip_or_fail "Xcode 27 is unavailable at $developer_directory."
@@ -39,13 +41,13 @@ if [[ -z "$tuist_binary" || ! -x "$tuist_binary" ]]; then
     skip_or_fail "Tuist $expected_tuist_version is unavailable."
 fi
 
+export DEVELOPER_DIR="$developer_directory"
+export XDG_STATE_HOME="${XDG_STATE_HOME:-$fixture_directory/.tuist-state}"
+
 tuist_version="$("$tuist_binary" version 2>/dev/null || true)"
 if [[ "$tuist_version" != "$expected_tuist_version" ]]; then
     skip_or_fail "Expected Tuist $expected_tuist_version, found '$tuist_version'."
 fi
-
-export DEVELOPER_DIR="$developer_directory"
-export XDG_STATE_HOME="${XDG_STATE_HOME:-$fixture_directory/.tuist-state}"
 
 print "==> Generating with Tuist $tuist_version and ${xcode_version%%$'\n'*}"
 "$tuist_binary" generate --path "$fixture_directory" --no-open
@@ -81,7 +83,20 @@ print "==> Exporting Swift Testing evaluation attachments"
     --output-path "$evaluation_export"
 
 exported_result_count="$(
-    find "$evaluation_export" -type f -name '*.xcevalresult' | wc -l | tr -d ' '
+    python3 - "$evaluation_export" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+directory = Path(sys.argv[1])
+manifest = json.loads((directory / "manifest.json").read_text())
+print(sum(
+    (directory / attachment["exportedFileName"]).is_file()
+    and attachment["suggestedHumanReadableName"].endswith(".xcevalresult")
+    for test in manifest
+    for attachment in test["attachments"]
+))
+PY
 )"
 if [[ "$exported_result_count" -lt 1 ]]; then
     print -u2 "ERROR: xcresulttool exported no .xcevalresult attachments."

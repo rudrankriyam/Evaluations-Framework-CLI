@@ -47,11 +47,12 @@ public enum XcodeEvaluationExporter {
         let manifest = try? JSONValue.decode(Data(contentsOf: manifestURL))
         let files =
             (try? EvaluationArtifactLoader.artifactFiles(
-                in: outputDirectory
+                in: outputDirectory,
+                includingJSONLines: false
             )) ?? []
         return XcodeEvaluationExport(
             outputDirectory: outputDirectory,
-            files: files.filter { $0.pathExtension == "xcevalresult" },
+            files: files,
             manifest: manifest
         )
     }
