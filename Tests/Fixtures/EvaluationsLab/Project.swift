@@ -9,7 +9,10 @@ let sharedSettings: Settings = .settings(
         "CODE_SIGNING_REQUIRED": "NO",
         "ENABLE_TESTING_SEARCH_PATHS": "YES",
         "FRAMEWORK_SEARCH_PATHS": .string(evaluationsFrameworkSearchPath),
-        "LD_RUNPATH_SEARCH_PATHS": .string("$(DEVELOPER_DIR)/.."),
+        "LD_RUNPATH_SEARCH_PATHS": .array([
+            "$(DEVELOPER_DIR)/..",
+            evaluationsFrameworkSearchPath
+        ]),
         "MACOSX_DEPLOYMENT_TARGET": "27.0",
         "SWIFT_DEFAULT_ACTOR_ISOLATION": "nonisolated",
         "SWIFT_STRICT_CONCURRENCY": "complete",

@@ -312,7 +312,9 @@ private struct EvaluationStarterProject {
                 .unsafeFlags([
                     "-F", frameworks,
                     "-Xlinker", "-rpath",
-                    "-Xlinker", xcodeContents
+                    "-Xlinker", xcodeContents,
+                    "-Xlinker", "-rpath",
+                    "-Xlinker", frameworks
                 ]),
                 .linkedFramework("Evaluations")
             ]

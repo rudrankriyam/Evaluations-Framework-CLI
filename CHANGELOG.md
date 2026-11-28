@@ -6,6 +6,8 @@
   the framework's read-only report metadata.
 - Find evaluation attachments through the Xcode export manifest when the
   exported files use UUID names without extensions.
+- Link generated producers for both Evaluations framework install-name layouts
+  used by Xcode 27.
 - Enforce numeric Xcode minimum versions on declared Evaluations targets before
   launching the producer, including when the target selects an explicit Xcode.
 - Preserve unsigned 64-bit integers in normalized JSON, artifact identities,
