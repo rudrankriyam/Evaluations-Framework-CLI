@@ -293,7 +293,8 @@ struct GateCommand: ParsableCommand {
             --rule 'Maximum of Latency<2'. Equality rules (== and !=) treat \
             values as equal when they differ by no more than 1e-9 scaled by \
             max(1, |actual|, |expected|), so floating-point rounding noise \
-            does not flip a gate.
+            does not flip a gate. When groups share a metric name, put the group \
+            first: --rule 'Holdout/Mean of Accuracy>=0.9'.
             """
     )
 
