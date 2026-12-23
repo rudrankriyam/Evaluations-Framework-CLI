@@ -387,6 +387,7 @@ struct PipelineCommand: ParsableCommand {
             artifact: artifact,
             baseline: baseline,
             isChecked: !gates.isEmpty,
+            isBaselineChecked: false,
             allowsRunErrors: allowsRunErrors,
             acceptance: "Set \"allowsRunErrors\": true in the pipeline manifest to accept this."
         )

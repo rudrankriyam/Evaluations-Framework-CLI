@@ -99,7 +99,7 @@ Add the package and select only the product your target needs:
 ```swift
 .package(
     url: "https://github.com/rudrankriyam/Evaluations-Framework-CLI.git",
-    from: "1.0.0"
+    from: "1.1.0"
 )
 ```
 
@@ -173,7 +173,7 @@ xceval inspect Result.xcevalresult --output raw-json
 # Stream one normalized sample per line.
 xceval samples Result.xcevalresult --output jsonl
 
-# Focus on rows containing a failing metric.
+# Focus on rows with a failing metric, or where the feature or an evaluator threw.
 xceval samples Result.xcevalresult --only-failures --output json
 
 # Filter evaluator rows without loading the result into another program.

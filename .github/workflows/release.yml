@@ -58,6 +58,8 @@ jobs:
             --scratch-path .build-release --show-bin-path)"
           cp "${BINARY_DIRECTORY}/xceval" \
             "release/xceval_${VERSION}_macOS_universal"
+          lipo "release/xceval_${VERSION}_macOS_universal" -verify_arch arm64
+          lipo "release/xceval_${VERSION}_macOS_universal" -verify_arch x86_64
           chmod +x "release/xceval_${VERSION}_macOS_universal"
 
       - name: Detect signing configuration

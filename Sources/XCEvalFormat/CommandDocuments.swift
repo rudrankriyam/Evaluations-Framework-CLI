@@ -271,7 +271,17 @@ public struct XCEvalGateDocument: Codable, Equatable, Sendable {
     public let passed: Bool
     public let rules: [XCEvalGateResult]
     public let deltaRules: [XCEvalDeltaGateResult]?
-    public let runErrors: [String]?
+    public let coverage: [XCEvalSampleCoverage]?
+    public let baselineCoverage: [XCEvalSampleCoverage]?
+    public let errors: [String]?
+    public let warnings: [String]?
+}
+
+/// How many samples of a run have a value for a gated aggregate.
+public struct XCEvalSampleCoverage: Codable, Equatable, Sendable {
+    public let metric: String
+    public let coveredSamples: Int
+    public let totalSamples: Int
 }
 
 /// Normalized JSON emitted by `xceval convert --output json`.
@@ -431,6 +441,7 @@ public struct XCEvalPipelineDocument: Codable, Equatable, Sendable {
     public let outputs: [String: String]
     public let passed: Bool
     public let errors: [String]
+    public let warnings: [String]?
 }
 
 /// JSON emitted by `xceval init --output json`.
