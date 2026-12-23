@@ -369,7 +369,15 @@ struct GateCommand: ParsableCommand {
             results: results,
             baseline: baselineArtifact,
             deltaResults: deltaResults,
-            allowsRunErrors: allowRunErrors
+            findings: GateFindings(
+                artifact: artifact,
+                baseline: baselineArtifact,
+                allowsRunErrors: allowRunErrors,
+                acceptance: "Pass --allow-run-errors to accept this."
+            )
+        )
+        let coverage = Dictionary(
+            uniqueKeysWithValues: payload.coverage.map { ($0.metric, ", \($0.summary)") }
         )
 
         switch output.format {
@@ -378,18 +386,23 @@ struct GateCommand: ParsableCommand {
                 print(
                     "\(result.passed ? "PASS" : "FAIL") "
                         + "\(result.expression) "
-                        + "(actual \(formattedNumber(result.actual)))"
+                        + "(actual \(formattedNumber(result.actual))"
+                        + "\(coverage[result.resolvedMetric] ?? ""))"
                 )
             }
             for result in deltaResults {
                 print(
                     "\(result.passed ? "PASS" : "FAIL") delta "
                         + "\(result.expression) "
-                        + "(actual \(formattedNumber(result.delta)))"
+                        + "(actual \(formattedNumber(result.delta))"
+                        + "\(coverage[result.resolvedMetric] ?? ""))"
                 )
             }
-            for error in payload.runErrors {
-                print("\(allowRunErrors ? "WARN" : "FAIL") \(error)")
+            for error in payload.errors {
+                print("FAIL \(error)")
+            }
+            for warning in payload.warnings {
+                print("WARN \(warning)")
             }
         case .json:
             try CLIOutput.emit(payload, options: output)

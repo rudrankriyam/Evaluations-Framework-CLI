@@ -215,6 +215,28 @@ for row in run_errors["results"][1:]:
         "value": None,
     }
 (root / "run-errors.xcevalresult").write_text(json.dumps(run_errors), encoding="utf-8")
+no_counts = copy.deepcopy(run_errors)
+del no_counts["runErrors"]
+for name, value in {
+    "null": None,
+    "empty": {},
+    "text": {"inferenceFailureCount": "2"},
+    "low": {"inferenceFailureCount": 1},
+    "missing": ...,
+}.items():
+    variant = no_counts if value is ... else {**no_counts, "runErrors": value}
+    (root / f"run-errors-{name}.xcevalresult").write_text(json.dumps(variant), encoding="utf-8")
+no_rows = copy.deepcopy(base)
+no_rows["results"] = []
+(root / "no-rows.xcevalresult").write_text(json.dumps(no_rows), encoding="utf-8")
+ignored = copy.deepcopy(base)
+for row in ignored["results"][1:]:
+    row["Accuracy"] = {"kind": "ignore", "rationale": "Not applicable.", "value": None}
+for row, nothing in zip(ignored["results"], [[], {}, ""]):
+    row["EvaluatorErrors"] = nothing
+    row["SubjectInferenceError"] = nothing
+ignored["runErrors"] = {"metricsNotFound": ["Fluency"], "priorResultsNotFound": ["RUN-0"]}
+(root / "ignored.xcevalresult").write_text(json.dumps(ignored), encoding="utf-8")
 
 candidate = copy.deepcopy(base)
 candidate["resultID"] = "CANDIDATE"
@@ -511,13 +533,34 @@ assert_contains "$WORK/compare-duplicates.txt" \
 expect_status 1 "gate fails when samples threw" \
     "$BIN" gate "$WORK/run-errors.xcevalresult" --rule "Mean of Accuracy>=0.9" --output json
 assert_json "$LAST_STDOUT" \
-    'd["passed"] is False and d["rules"][0]["passed"] is True and "2 sample(s) threw" in d["runErrors"][0]' \
+    'd["passed"] is False and d["rules"][0]["passed"] is True and "2 sample(s) threw" in d["errors"][0] and "--allow-run-errors" in d["errors"][0]' \
     "gate reports samples that threw"
 "$BIN" gate "$WORK/run-errors.xcevalresult" --rule "Mean of Accuracy>=0.9" \
     --allow-run-errors --output json >"$WORK/gate-allowed-errors.json"
 assert_json "$WORK/gate-allowed-errors.json" \
-    'd["passed"] is True and len(d["runErrors"]) == 1' \
+    'd["passed"] is True and d["errors"] == [] and "2 sample(s) threw" in d["warnings"][0]' \
     "gate can accept samples that threw"
+# Written by the framework in Xcode 27.2. A run without errors has no runErrors.
+"$BIN" gate "$ROOT/Tests/Fixtures/clean-run.json" --rule "Mean of Latency==1" \
+    --output json >"$WORK/gate-clean-run.json"
+assert_json "$WORK/gate-clean-run.json" \
+    'd["passed"] is True and d["errors"] == [] and d["warnings"] == [] and d["coverage"][0]["coveredSamples"] == 10' \
+    "gate passes a clean run without runErrors"
+for variant in missing null empty text low; do
+    expect_status 1 "gate counts thrown rows when saved counts are $variant" \
+        "$BIN" gate "$WORK/run-errors-$variant.xcevalresult" --rule "Mean of Accuracy>=0.9" --output text
+    assert_contains "$LAST_STDOUT" "FAIL 2 sample(s) threw" "thrown rows with $variant counts"
+done
+expect_status 1 "gate fails without sample rows" \
+    "$BIN" gate "$WORK/no-rows.xcevalresult" --rule "Mean of Accuracy>=0" \
+        --allow-run-errors --output text
+assert_contains "$LAST_STDOUT" "has no sample rows" "gate without sample rows"
+"$BIN" gate "$WORK/ignored.xcevalresult" --rule "Mean of Accuracy>=0" \
+    --output text >"$WORK/gate-ignored.txt"
+assert_contains "$WORK/gate-ignored.txt" "1 of 3 samples)" "gate coverage"
+assert_contains "$WORK/gate-ignored.txt" "WARN Only 1 of 3 samples" "partial gate coverage"
+assert_contains "$WORK/gate-ignored.txt" "WARN Metrics not found: Fluency." "missing metrics"
+assert_contains "$WORK/gate-ignored.txt" "WARN Prior results not found: RUN-0." "missing prior results"
 expect_failure "strict validation reports samples that threw" \
     "$BIN" validate "$WORK/run-errors.xcevalresult" --strict --output json
 "$BIN" samples "$WORK/run-errors.xcevalresult" --only-failures \
@@ -776,6 +819,10 @@ gate["steps"] = [{
 gate["gates"] = ["Mean of Accuracy>0.5"]
 write("gate-failure", gate)
 
+no_gates = dict(base)
+no_gates["gates"] = []
+write("no-gates", no_gates)
+
 write("step-failure", {
     "schemaVersion": "xceval.pipeline/v1",
     "name": "Step failure pipeline",
@@ -823,8 +870,26 @@ expect_failure "pipeline gate fails when samples threw" \
         --force \
         --output json
 assert_json "$LAST_STDOUT" \
-    'd["passed"] is False and d["gates"][0]["passed"] is True and "2 sample(s) threw" in d["errors"][0]' \
+    'd["passed"] is False and d["gates"][0]["passed"] is True and "2 sample(s) threw" in d["errors"][0] and "allowsRunErrors" in d["errors"][0]' \
     "pipeline reports samples that threw"
+expect_status 1 "pipeline gate fails when baseline samples threw" \
+    "$BIN" pipeline "$PIPELINE_ROOT/success/xceval.pipeline.json" \
+        --set "SOURCE=$BASE" \
+        --set "BASELINE=$WORK/run-errors.xcevalresult" \
+        --force \
+        --output json
+assert_json "$LAST_STDOUT" \
+    'd["errors"][0].startswith("Baseline: 2 sample(s) threw")' \
+    "pipeline reports baseline samples that threw"
+"$BIN" pipeline "$PIPELINE_ROOT/no-gates/xceval.pipeline.json" \
+    --set "SOURCE=$WORK/run-errors.xcevalresult" \
+    --set "BASELINE=$BASE" \
+    --output text >"$WORK/pipeline-no-gates.txt"
+assert_contains "$WORK/pipeline-no-gates.txt" "Warning: 2 sample(s) threw" \
+    "pipeline without gates warns about samples that threw"
+assert_json "$PIPELINE_ROOT/no-gates/artifacts/pipeline-report.json" \
+    'd["passed"] is True and "2 sample(s) threw" in d["warnings"][0]' \
+    "pipeline report without gates keeps the warning"
 
 "$BIN" pipeline "$SUCCESS_MANIFEST" \
     --set "SOURCE=$BASE" \

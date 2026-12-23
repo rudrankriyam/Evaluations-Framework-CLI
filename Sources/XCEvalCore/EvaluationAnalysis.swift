@@ -77,6 +77,16 @@ public struct EvaluationValidationReport: Codable, Equatable, Sendable {
     }
 }
 
+/// How many samples of a run have a value for the metric behind an aggregate.
+///
+/// Rows do not name their group, so the counts for a grouped aggregate are
+/// those of the whole run.
+public struct EvaluationSampleCoverage: Codable, Equatable, Sendable {
+    public let metric: String
+    public let coveredSamples: Int
+    public let totalSamples: Int
+}
+
 extension EvaluationArtifact {
     public var metricProfiles: [EvaluationMetricProfile] {
         var metrics: [String: [EvaluationSampleMetric]] = [:]
@@ -156,19 +166,66 @@ extension EvaluationArtifact {
 
     /// Describes samples and evaluators that threw, or `nil` when none did.
     ///
-    /// The framework leaves these samples out of every aggregate metric.
+    /// The framework leaves these samples out of every aggregate metric. A
+    /// clean run has no saved counts, so the rows decide when they are missing.
     public var runErrorSummary: String? {
-        let errors = root["runErrors"]
+        let samples = samples
         let counts = [
-            ("sample(s) threw instead of producing a response", "inferenceFailureCount"),
-            ("evaluator call(s) threw", "evaluatorFailureCount")
-        ].compactMap { label, key -> String? in
-            guard let count = errors?[key]?.doubleValue, count > 0 else { return nil }
-            return "\(Int(count)) \(label)"
+            (
+                "sample(s) threw instead of producing a response",
+                savedRunErrorCount("inferenceFailureCount"),
+                samples.reduce(0) { $0 + $1.errorCount(in: "SubjectInferenceError") }
+            ),
+            (
+                "evaluator call(s) threw",
+                savedRunErrorCount("evaluatorFailureCount"),
+                samples.reduce(0) { $0 + $1.errorCount(in: "EvaluatorErrors") }
+            )
+        ].compactMap { label, saved, counted in
+            max(saved, counted) > 0 ? "\(max(saved, counted)) \(label)" : nil
         }
         guard !counts.isEmpty else { return nil }
         return counts.joined(separator: " and ")
             + " in a run of \(samples.count) sample(s); aggregate metrics leave them out."
+    }
+
+    private func savedRunErrorCount(_ key: String) -> Int {
+        root["runErrors"]?[key]?.doubleValue.flatMap(Int.init(exactly:)) ?? 0
+    }
+
+    /// Metrics and earlier results that the run asked for and did not find.
+    public var runWarnings: [String] {
+        [
+            ("Metrics not found", "metricsNotFound"),
+            ("Prior results not found", "priorResultsNotFound")
+        ].compactMap { label, key in
+            guard let names = root["runErrors"]?[key]?.arrayValue, !names.isEmpty else {
+                return nil
+            }
+            let list = names.map { $0.stringValue ?? $0.canonicalJSONString }
+            return "\(label): \(list.joined(separator: ", "))."
+        }
+    }
+
+    /// Counts the samples with a value behind an aggregate, or returns `nil`
+    /// when the aggregate does not name a metric that the rows contain.
+    public func sampleCoverage(ofAggregate name: String) -> EvaluationSampleCoverage? {
+        let aggregates = summaries.filter { $0.name == name }
+        guard let source = aggregates.first?.sourceMetric,
+            aggregates.allSatisfy({ $0.sourceMetric == source })
+        else {
+            return nil
+        }
+        let samples = samples
+        let metrics = samples.compactMap { sample in
+            sample.metrics.first { $0.name == source }
+        }
+        guard !metrics.isEmpty else { return nil }
+        return EvaluationSampleCoverage(
+            metric: name,
+            coveredSamples: metrics.count { $0.kind != "ignore" },
+            totalSamples: samples.count
+        )
     }
 
     public func validate() -> EvaluationValidationReport {

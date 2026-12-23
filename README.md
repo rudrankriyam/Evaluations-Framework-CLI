@@ -206,9 +206,9 @@ xceval gate Candidate.xcevalresult \
   --baseline Baseline.xcevalresult \
   --delta-rule "Mean of Accuracy>=0"
 
-# A gate fails when samples or evaluators threw, because Apple's aggregates
-# leave those samples out. Accept them explicitly, or set "allowsRunErrors":
-# true in a pipeline manifest.
+# A gate fails when the run has no samples, or when samples or evaluators threw,
+# because Apple's aggregates leave those samples out. Accept thrown samples with
+# this flag, or with "allowsRunErrors": true in a pipeline manifest.
 xceval gate Result.xcevalresult --rule "Mean of Accuracy>=0.9" --allow-run-errors
 
 # Pack or split EvaluationResult JSON Lines collections.
@@ -448,7 +448,7 @@ A direct `EvaluationResult.saveJSON` call creates a plain JSON document with the
 - `reportMetadata` when `includeReportMetadata: true` is requested and metadata
   is available
 - `results`
-- `runErrors`, with counts of samples and evaluators that threw
+- `runErrors`, only when samples or evaluators threw or a metric was not found
 - `summary`
 
 Swift Testing's `.evaluates` trait attaches that file to a test. Xcode stores

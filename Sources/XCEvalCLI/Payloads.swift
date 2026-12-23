@@ -199,28 +199,77 @@ struct GatePayload: Encodable {
     let passed: Bool
     let rules: [EvaluationGateResult]
     let deltaRules: [EvaluationDeltaGateResult]
-    let runErrors: [String]
+    let coverage: [EvaluationSampleCoverage]
+    let baselineCoverage: [EvaluationSampleCoverage]
+    let errors: [String]
+    let warnings: [String]
 
     init(
         artifact: EvaluationArtifact,
         results: [EvaluationGateResult],
         baseline: EvaluationArtifact? = nil,
         deltaResults: [EvaluationDeltaGateResult] = [],
-        allowsRunErrors: Bool
+        findings: GateFindings
     ) {
-        runErrors =
-            [
-                artifact.runErrorSummary,
-                baseline?.runErrorSummary.map { "Baseline: \($0)" }
-            ].compactMap(\.self)
+        let metrics = Set(results.map(\.resolvedMetric) + deltaResults.map(\.resolvedMetric))
+            .sorted()
+        coverage = metrics.compactMap(artifact.sampleCoverage)
+        baselineCoverage = Set(deltaResults.map(\.resolvedMetric)).sorted()
+            .compactMap { baseline?.sampleCoverage(ofAggregate: $0) }
+        errors = findings.errors
+        warnings =
+            findings.warnings
+            + coverage.compactMap(\.warning)
+            + baselineCoverage.compactMap(\.warning).map { "Baseline: \($0)" }
         self.artifact = ArtifactIdentity(artifact)
         self.baseline = baseline.map(ArtifactIdentity.init)
         passed =
             results.allSatisfy(\.passed)
             && deltaResults.allSatisfy(\.passed)
-            && (allowsRunErrors || runErrors.isEmpty)
+            && errors.isEmpty
         rules = results
         deltaRules = deltaResults
+    }
+}
+
+/// What a gate has to know about a run besides its aggregate values.
+struct GateFindings {
+    private(set) var errors: [String] = []
+    private(set) var warnings: [String] = []
+
+    /// `isChecked` is false when nobody asked for a gate, so nothing can fail.
+    init(
+        artifact: EvaluationArtifact,
+        baseline: EvaluationArtifact?,
+        isChecked: Bool = true,
+        allowsRunErrors: Bool,
+        acceptance: String
+    ) {
+        for (artifact, prefix) in [(artifact, ""), (baseline, "Baseline: ")] {
+            guard let artifact else { continue }
+            if isChecked, artifact.samples.isEmpty {
+                errors.append("\(prefix)The artifact has no sample rows, so there is nothing to gate.")
+            }
+            if let runErrors = artifact.runErrorSummary {
+                if isChecked, !allowsRunErrors {
+                    errors.append("\(prefix)\(runErrors) \(acceptance)")
+                } else {
+                    warnings.append(prefix + runErrors)
+                }
+            }
+            warnings += artifact.runWarnings.map { prefix + $0 }
+        }
+    }
+}
+
+extension EvaluationSampleCoverage {
+    var summary: String {
+        "\(coveredSamples) of \(totalSamples) samples"
+    }
+
+    fileprivate var warning: String? {
+        guard coveredSamples < totalSamples else { return nil }
+        return "Only \(summary) in the run have a value for '\(metric)'."
     }
 }
 
@@ -463,6 +512,7 @@ struct PipelinePayload: Encodable {
     let outputs: [String: String]
     let passed: Bool
     let errors: [String]
+    let warnings: [String]
 }
 
 struct InitPayload: Encodable {
