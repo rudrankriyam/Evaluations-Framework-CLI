@@ -2,8 +2,10 @@
 
 ## Unreleased
 
-- `gate` fails on a damaged result, such as a row that is not a JSON object, as
-  `validate` and `pipeline` do.
+- `gate` fails on a result that `validate` reports as invalid, as `pipeline`
+  does: rows that are not JSON objects, or a negative duration.
+- Gate rules can name a custom aggregate by its label and group:
+  `Holdout/P90 of Latency<2`.
 - Gate rules no longer treat `V1` and `V1.1` as one repeated metric when the file
   has no operation data, and a delta rule names the baseline when its value is
   not a number.
@@ -15,8 +17,9 @@
   conflict, and the message says so.
 - Repeating a `run --operation-id` whose results could not be collected exits 2,
   like the first run.
-- `pipeline` waits 4 seconds instead of 2 before it kills a cancelled stage, so
-  that an `xceval` command in the stage can stop its own child first.
+- `pipeline` waits 4 seconds instead of 2 before it kills a cancelled stage. An
+  `xceval` command inside another one waits half as long as the outer one, so
+  that it can stop its own child first.
 - A cancel that arrives while a command starts is no longer lost. One that
   arrives after the command ended does not stop its background processes.
 

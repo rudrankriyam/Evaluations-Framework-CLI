@@ -5,6 +5,19 @@ public struct XcodeEvaluationExport: Sendable {
     public let outputDirectory: URL
     public let files: [URL]
     public let manifest: JSONValue?
+
+    /// Moves the export to a path where nothing exists yet.
+    package func moved(to destination: URL) throws -> XcodeEvaluationExport {
+        try FileManager.default.moveItem(at: outputDirectory, to: destination)
+        return XcodeEvaluationExport(
+            outputDirectory: destination,
+            files: try EvaluationArtifactLoader.artifactFiles(
+                in: destination,
+                includingJSONLines: false
+            ),
+            manifest: manifest
+        )
+    }
 }
 
 public enum XcodeEvaluationExporter {

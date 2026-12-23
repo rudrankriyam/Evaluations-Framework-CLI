@@ -335,6 +335,7 @@ struct RunCommand: AsyncParsableCommand {
         )
         try validateRunOutput(resolvedResults)
         var environment = ProcessInfo.processInfo.environment
+        environment[ProcessRunner.parentGracePeriodVariable] = nil
         let resolvedSelection = try selection.map {
             try selectionIdentity(at: $0)
         }
@@ -544,8 +545,9 @@ struct RunCommand: AsyncParsableCommand {
     /// producer. When in doubt, leave it out: a conflict is better than an old
     /// result for a changed request.
     private static let terminalVariables: Set = [
-        "_", "ITERM_SESSION_ID", "OLDPWD", "SHLVL", "SSH_CLIENT", "SSH_CONNECTION",
-        "SSH_TTY", "TERM_SESSION_ID", "WINDOWID"
+        "_", "ITERM_SESSION_ID", "KITTY_WINDOW_ID", "OLDPWD", "SHLVL", "SSH_CLIENT",
+        "SSH_CONNECTION", "SSH_TTY", "TERM_SESSION_ID", "TMUX_PANE", "WEZTERM_PANE",
+        "WINDOWID"
     ]
 
     private func requestDigest(

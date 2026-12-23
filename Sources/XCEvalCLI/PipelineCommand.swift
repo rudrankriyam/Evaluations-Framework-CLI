@@ -204,8 +204,8 @@ struct PipelineCommand: ParsableCommand {
                 arguments: step.command,
                 currentDirectory: context.workingDirectory,
                 environment: environment,
-                // A stage can be another xceval, which needs 2 seconds to stop
-                // its own child.
+                // A stage can be another xceval, which stops its own child
+                // first. It waits half as long as this one.
                 options: ProcessExecutionOptions(
                     handlesInterruptSignals: true,
                     terminationGracePeriod: 4

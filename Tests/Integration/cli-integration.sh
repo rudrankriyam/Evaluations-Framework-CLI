@@ -887,6 +887,20 @@ write("nested", {
     }],
 })
 
+write("nested-pipeline", {
+    "schemaVersion": "xceval.pipeline/v1",
+    "name": "Pipeline in a pipeline",
+    "artifactsDirectory": "artifacts",
+    "resultsPath": "results",
+    "steps": [{
+        "name": "outer",
+        "command": [
+            "${XCEVAL}", "pipeline", "../nested/xceval.pipeline.json",
+            "--set", "XCEVAL=${XCEVAL}", "--output", "json",
+        ],
+    }],
+})
+
 write("existing", {
     "schemaVersion": "xceval.pipeline/v1",
     "name": "Existing artifact pipeline",
@@ -991,23 +1005,26 @@ assert_json "$WORK/pipeline-cancelled.json" \
     'd["passed"] is False and "was cancelled" in d["errors"][0]' \
     "cancelled pipeline report"
 
-"$BIN" pipeline "$PIPELINE_ROOT/nested/xceval.pipeline.json" --set "XCEVAL=$BIN" \
-    --output json >"$WORK/pipeline-nested.json" &
-PIPELINE_PID=$!
 CHILD_PID_FILE="$PIPELINE_ROOT/nested/child.pid"
-for _ in $(seq 1 200); do
-    if [[ -s "$CHILD_PID_FILE" ]]; then break; fi
-    sleep 0.1
+for name in nested nested-pipeline; do
+    rm -rf "$CHILD_PID_FILE" "$PIPELINE_ROOT/nested/artifacts"
+    "$BIN" pipeline "$PIPELINE_ROOT/$name/xceval.pipeline.json" --set "XCEVAL=$BIN" \
+        --output json >"$WORK/pipeline-$name.json" &
+    PIPELINE_PID=$!
+    for _ in $(seq 1 200); do
+        if [[ -s "$CHILD_PID_FILE" ]]; then break; fi
+        sleep 0.1
+    done
+    CHILD_PID="$(cat "$CHILD_PID_FILE")"
+    kill -TERM "$PIPELINE_PID"
+    expect_status 2 "cancelled $name fails" wait "$PIPELINE_PID"
+    if kill -0 "$CHILD_PID" 2>/dev/null; then
+        kill -KILL "$CHILD_PID"
+        echo "Cancelled $name left the innermost child running" >&2
+        exit 1
+    fi
+    mark "cancelled $name stops the innermost child"
 done
-CHILD_PID="$(cat "$CHILD_PID_FILE")"
-kill -TERM "$PIPELINE_PID"
-expect_status 2 "cancelled nested pipeline fails" wait "$PIPELINE_PID"
-if kill -0 "$CHILD_PID" 2>/dev/null; then
-    kill -KILL "$CHILD_PID"
-    echo "Cancelled pipeline left the child of its stage running" >&2
-    exit 1
-fi
-mark "cancelled pipeline stops the child of a nested xceval"
 
 repeat_run() {
     SHLVL="$1" TERM_SESSION_ID="window-$1" MODEL="$2" "$BIN" run --results-path "$WORK/repeat" --operation-id repeat \
@@ -1019,7 +1036,7 @@ assert_json "$WORK/repeat.json" 'd["replayed"] is True' \
     "another terminal repeats the same operation"
 expect_status 2 "a changed model is another request" repeat_run 2 large
 assert_json "$LAST_STDOUT" \
-    'd["error"]["code"] == "operation_conflict" and "whole environment" in d["error"]["message"] and "large" not in d["error"]["message"]' \
+    'd["error"]["code"] == "operation_conflict" and "describe the terminal" in d["error"]["message"] and "large" not in d["error"]["message"]' \
     "the conflict explains what is compared"
 
 earlier_run() {
@@ -1040,6 +1057,7 @@ first = json.loads(pathlib.Path(sys.argv[1]).read_text())
 environment = dict(
     line.split("=", 1) for line in first["process"]["standardOutput"].splitlines()
 )
+del environment["XCEVAL_PARENT_GRACE_PERIOD"]
 state = pathlib.Path(sys.argv[2])
 path = next(state.glob("*.json"))
 receipt = json.loads(path.read_text())
@@ -1140,6 +1158,10 @@ while [ $# -gt 0 ]; do
     shift
 done
 mkdir -p "$output"
+if [ -n "${STUB_BARRIER:-}" ]; then
+    touch "$STUB_BARRIER.waiting"
+    while [ ! -e "$STUB_BARRIER.open" ]; do sleep 0.1; done
+fi
 echo '[]' >"$output/manifest.json"
 if [ -n "${STUB_EVALUATION:-}" ]; then cp "$STUB_EVALUATION" "$output/"; fi
 SH
@@ -1152,6 +1174,32 @@ expect_failure "export without evaluations fails" \
 assert_json "$LAST_STDOUT" \
     'd["error"]["code"] == "artifact_not_found" and "empty.xcresult" in d["error"]["message"] and "Missing/test" in d["error"]["message"]' \
     "empty export names the bundle and test"
+STUB_BARRIER="$WORK/barrier" "$BIN" export "$WORK/empty.xcresult" --xcode "$STUB_XCODE" \
+    --output-path "$WORK/shared" --output json >/dev/null 2>&1 &
+EXPORT_PID=$!
+for _ in $(seq 1 200); do
+    if [[ -e "$WORK/barrier.waiting" ]]; then break; fi
+    sleep 0.1
+done
+STUB_EVALUATION="$BASE" "$BIN" export "$WORK/empty.xcresult" --xcode "$STUB_XCODE" \
+    --output-path "$WORK/shared" --output json >"$WORK/export-shared.json"
+touch "$WORK/barrier.open"
+expect_status 2 "a failing export beside another one" wait "$EXPORT_PID"
+assert_json "$WORK/export-shared.json" \
+    'len(d["exportedFiles"]) == 1 and d["exportedFiles"][0].endswith("/shared/baseline.xcevalresult")' \
+    "an export reports files in the requested directory"
+test -f "$WORK/shared/baseline.xcevalresult"
+mark "a failing export keeps the output of another one"
+ln -s "$WORK/nowhere" "$WORK/dangling"
+STUB_EVALUATION="$BASE" expect_status 2 "export does not replace a dangling link" \
+    "$BIN" export "$WORK/empty.xcresult" --xcode "$STUB_XCODE" \
+        --output-path "$WORK/dangling" --output json
+test -L "$WORK/dangling"
+if [[ -n "$(find "$WORK" -maxdepth 1 -name '.*.*-*-*-*-*')" ]]; then
+    echo "Export left a temporary directory behind" >&2
+    exit 1
+fi
+mark "export removes its temporary directory"
 "$BIN" export "$WORK/empty.xcresult" --xcode "$STUB_XCODE" \
     --allow-empty --output json >"$WORK/export-empty.json"
 assert_json "$WORK/export-empty.json" 'd["exportedFiles"] == []' \

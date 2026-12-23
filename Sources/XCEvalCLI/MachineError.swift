@@ -56,9 +56,9 @@ enum XCEvalCLIError: LocalizedError {
             "Operation ID '\(operationID)' is already bound to a different "
                 + "run request."
                 + (comparesEnvironment
-                    ? " A command after '--' compares the whole environment, so a "
-                        + "changed variable makes another request. A declared target "
-                        + "compares only the variables it lists."
+                    ? " For a command after '--', every environment variable counts "
+                        + "except those that only describe the terminal. A declared "
+                        + "target compares only the variables it lists."
                     : "")
         case .operationEvidenceUnavailable(let operationID, let component):
             "Operation '\(operationID)' cannot reconstruct its run response "

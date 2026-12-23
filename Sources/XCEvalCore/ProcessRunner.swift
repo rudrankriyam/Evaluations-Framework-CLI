@@ -2,6 +2,9 @@ import Darwin
 import Foundation
 
 public enum ProcessRunner {
+    /// Tells a nested xceval how long the outer one waits after a cancel.
+    package static let parentGracePeriodVariable = "XCEVAL_PARENT_GRACE_PERIOD"
+
     public static func run(
         executable: URL,
         arguments: [String],
@@ -103,7 +106,17 @@ public enum ProcessRunner {
         process.executableURL = executable
         process.arguments = arguments
         process.currentDirectoryURL = currentDirectory
-        process.environment = environment
+        // An xceval inside this command gets half the time, so that it can stop
+        // its own child before it is killed itself.
+        let gracePeriod = min(
+            options.terminationGracePeriod,
+            ProcessInfo.processInfo.environment[parentGracePeriodVariable]
+                .flatMap(TimeInterval.init).map { max(0, $0) / 2 } ?? .infinity
+        )
+        process.environment = environment.merging(
+            options.handlesInterruptSignals
+                ? [parentGracePeriodVariable: String(gracePeriod)] : [:]
+        ) { $1 }
         process.standardOutput = stdoutPipe.fileHandleForWriting
         process.standardError = stderrPipe.fileHandleForWriting
         let interruptSubscription =
@@ -144,7 +157,7 @@ public enum ProcessRunner {
             process: process,
             processIdentifier: processIdentifier,
             ownsProcessGroup: ownsProcessGroup,
-            gracePeriod: options.terminationGracePeriod
+            gracePeriod: gracePeriod
         )
 
         let timeoutDeadline = options.timeout.map { timeout in

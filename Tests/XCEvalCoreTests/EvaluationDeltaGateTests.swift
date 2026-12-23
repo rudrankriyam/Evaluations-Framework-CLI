@@ -179,3 +179,23 @@ func deltaGateNamesNonNumericBaseline() throws {
     }
     #expect(error?.localizedDescription.contains("'V1 (baseline)'") == true)
 }
+
+@Test("A custom aggregate in several groups needs a group")
+func customAggregateNeedsGroup() throws {
+    let operation = ##""operation": {"type": "custom", "label": "P90 of Latency"}"##
+    let artifact = try EvaluationArtifact(
+        data: Data(
+            """
+            {"results": [], "summary": [{
+              "P90 of Latency": {"value": 0.9, "group": "Train", \(operation)},
+              "P90 of Latency.1": {"value": 0.1, "group": "Holdout", \(operation)}
+            }]}
+            """.utf8
+        )
+    )
+    let names = suggestions {
+        _ = try EvaluationGateRule("P90 of Latency>=0.5").evaluate(in: artifact)
+    }
+    #expect(names == ["Train/P90 of Latency", "Holdout/P90 of Latency"])
+    #expect(try EvaluationGateRule("Holdout/P90 of Latency==0.1").evaluate(in: artifact).passed)
+}
