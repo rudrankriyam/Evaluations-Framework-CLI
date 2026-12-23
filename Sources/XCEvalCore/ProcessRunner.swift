@@ -108,11 +108,12 @@ public enum ProcessRunner {
         process.currentDirectoryURL = currentDirectory
         // An xceval inside this command gets half the time, so that it can stop
         // its own child before it is killed itself.
-        let gracePeriod = min(
-            options.terminationGracePeriod,
-            ProcessInfo.processInfo.environment[parentGracePeriodVariable]
-                .flatMap(TimeInterval.init).map { max(0, $0) / 2 } ?? .infinity
-        )
+        var gracePeriod = options.terminationGracePeriod
+        if let parent = ProcessInfo.processInfo.environment[parentGracePeriodVariable]
+            .flatMap(TimeInterval.init), parent > 0
+        {
+            gracePeriod = min(gracePeriod, parent / 2)
+        }
         process.environment = environment.merging(
             options.handlesInterruptSignals
                 ? [parentGracePeriodVariable: String(gracePeriod)] : [:]

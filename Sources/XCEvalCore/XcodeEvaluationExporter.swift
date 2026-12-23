@@ -47,8 +47,15 @@ public enum XcodeEvaluationExporter {
         let result = try ProcessRunner.run(
             executable: URL(fileURLWithPath: "/usr/bin/xcrun"),
             arguments: arguments,
-            environment: XcodeLocator.environment(for: installation)
+            environment: XcodeLocator.environment(for: installation),
+            options: ProcessExecutionOptions(handlesInterruptSignals: true)
         )
+        guard result.terminationReason != .cancelled else {
+            throw XcodeEvaluationExportError.processFailed(
+                status: result.status,
+                message: "The export was cancelled."
+            )
+        }
         guard result.status == 0 else {
             throw XcodeEvaluationExportError.processFailed(
                 status: result.status,

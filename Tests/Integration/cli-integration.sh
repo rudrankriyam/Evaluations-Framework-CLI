@@ -1190,6 +1190,18 @@ assert_json "$WORK/export-shared.json" \
     "an export reports files in the requested directory"
 test -f "$WORK/shared/baseline.xcevalresult"
 mark "a failing export keeps the output of another one"
+STUB_BARRIER="$WORK/cancel" "$BIN" export "$WORK/empty.xcresult" --xcode "$STUB_XCODE" \
+    --output-path "$WORK/cancelled" --output json >"$WORK/export-cancelled.json" 2>/dev/null &
+EXPORT_PID=$!
+for _ in $(seq 1 200); do
+    if [[ -e "$WORK/cancel.waiting" ]]; then break; fi
+    sleep 0.1
+done
+kill -TERM "$EXPORT_PID"
+expect_status 2 "a cancelled export" wait "$EXPORT_PID"
+assert_json "$WORK/export-cancelled.json" '"was cancelled" in d["error"]["message"]' \
+    "a cancelled export says so"
+test ! -e "$WORK/cancelled"
 ln -s "$WORK/nowhere" "$WORK/dangling"
 STUB_EVALUATION="$BASE" expect_status 2 "export does not replace a dangling link" \
     "$BIN" export "$WORK/empty.xcresult" --xcode "$STUB_XCODE" \

@@ -11,7 +11,8 @@
   not a number.
 - A failed `export` no longer leaves its output directory behind, so it can be
   repeated without `--force`. With `--force`, the old output stays until the new
-  export has succeeded.
+  export has succeeded. A cancelled `export` stops `xcresulttool` and removes
+  what it had written.
 - Repeating `run --operation-id` for a command after `--` from another terminal
   window no longer reports a conflict because of variables that only describe the
   terminal, such as `TERM_SESSION_ID`. Any other changed variable is still a
