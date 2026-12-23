@@ -898,7 +898,7 @@ struct TestCommand: ParsableCommand {
             xcode: installation,
             process: process,
             exportedFiles: export.result?.files.map(\.path) ?? [],
-            manifest: export.result?.manifest,
+            manifest: export.result?.manifest ?? export.emptyManifest,
             exportError: export.error
         )
         try emit(payload, output: output)
@@ -955,10 +955,14 @@ struct TestCommand: ParsableCommand {
             )
             return TestExportOutcome(result: result, error: nil)
         } catch {
-            return TestExportOutcome(
+            var outcome = TestExportOutcome(
                 result: nil,
                 error: error.localizedDescription
             )
+            if case XCEvalCLIError.noExportedEvaluations(_, _, let manifest) = error {
+                outcome.emptyManifest = manifest
+            }
+            return outcome
         }
     }
 

@@ -1289,7 +1289,7 @@ expect_failure "test without evaluations fails" \
     "$BIN" test --xcode "$STUB_XCODE" \
         --result-bundle-path "$WORK/stub-tests.xcresult" --output json -- test
 assert_json "$LAST_STDOUT" \
-    'd["process"]["status"] == 0 and "stub-tests.xcresult" in d["exportError"]' \
+    'd["process"]["status"] == 0 and d["manifest"] == [] and "stub-tests.xcresult" in d["exportError"]' \
     "test reports missing evaluations"
 STUB_EVALUATION="$BASE" "$BIN" test --xcode "$STUB_XCODE" \
     --result-bundle-path "$WORK/stub-tests.xcresult" --force \

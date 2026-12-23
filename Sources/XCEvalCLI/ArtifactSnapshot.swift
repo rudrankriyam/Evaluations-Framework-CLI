@@ -6,6 +6,8 @@ import XCEvalFormat
 struct TestExportOutcome {
     let result: XcodeEvaluationExport?
     let error: String?
+    /// The manifest of an export without evaluations, which has no result.
+    var emptyManifest: JSONValue?
 }
 
 struct ArtifactStamp: Equatable {

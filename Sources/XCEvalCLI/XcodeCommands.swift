@@ -36,7 +36,8 @@ func exportEvaluations(
     if staged.files.isEmpty, !allowEmpty, !onlyFailures {
         throw XCEvalCLIError.noExportedEvaluations(
             resultBundle: xcresult.path,
-            testID: testID
+            testID: testID,
+            manifest: staged.manifest
         )
     }
 
