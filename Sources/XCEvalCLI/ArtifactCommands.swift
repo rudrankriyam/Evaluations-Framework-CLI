@@ -225,7 +225,7 @@ struct SamplesCommand: ParsableCommand {
             let failed = sample.metrics.filter(\.failed).map(\.name)
             let status =
                 failed.isEmpty
-                ? "no failing metrics"
+                ? (sample.threw ? "threw an error" : "no failing metrics")
                 : "failed \(failed.joined(separator: ", "))"
             print("Sample \(sample.index): \(status)")
         }

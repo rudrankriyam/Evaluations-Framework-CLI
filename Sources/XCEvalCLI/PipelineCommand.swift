@@ -83,7 +83,8 @@ struct PipelineCommand: ParsableCommand {
                 aggregateComparison: [],
                 outputs: [:],
                 passed: false,
-                errors: [error]
+                errors: [error],
+                warnings: []
             )
             try writePipelinePayload(payload, context: context)
             try emit(payload, output: output)
@@ -102,6 +103,7 @@ struct PipelineCommand: ParsableCommand {
             artifact: artifact,
             baselinePath: context.baselinePath,
             gates: configuration.gates,
+            allowsRunErrors: configuration.allowsRunErrors,
             context: context
         )
         var errors: [String] = []
@@ -116,6 +118,7 @@ struct PipelineCommand: ParsableCommand {
         } else if !analysis.gates.allSatisfy(\.passed) {
             errors.append("One or more evaluation gates failed.")
         }
+        errors += analysis.findings.errors
 
         let payload = PipelinePayload(
             name: context.name,
@@ -131,7 +134,8 @@ struct PipelineCommand: ParsableCommand {
             aggregateComparison: analysis.aggregateComparison,
             outputs: analysis.outputs,
             passed: errors.isEmpty,
-            errors: errors
+            errors: errors,
+            warnings: analysis.warnings
         )
         try writePipelinePayload(payload, context: context)
         try emit(payload, output: output)
@@ -292,6 +296,7 @@ struct PipelineCommand: ParsableCommand {
         artifact: EvaluationArtifact,
         baselinePath: URL?,
         gates: [String],
+        allowsRunErrors: Bool,
         context: PipelineContext
     ) throws -> PipelineAnalysis {
         var outputs: [String: String] = [:]
@@ -378,6 +383,14 @@ struct PipelineCommand: ParsableCommand {
             outputs["comparison"] = comparisonURL.path
         }
 
+        let findings = GateFindings(
+            artifact: artifact,
+            baseline: baseline,
+            isChecked: !gates.isEmpty,
+            allowsRunErrors: allowsRunErrors,
+            acceptance: "Set \"allowsRunErrors\": true in the pipeline manifest to accept this."
+        )
+        var warnings = findings.warnings
         var gateResults: [EvaluationGateResult] = []
         var gateError: String?
         if !gates.isEmpty {
@@ -387,13 +400,14 @@ struct PipelineCommand: ParsableCommand {
                 }
                 let gateURL = context.artifactsDirectory
                     .appendingPathComponent("gates.json")
-                try writeJSON(
-                    GatePayload(
-                        artifact: artifact,
-                        results: gateResults
-                    ),
-                    to: gateURL
+                let payload = GatePayload(
+                    artifact: artifact,
+                    results: gateResults,
+                    baseline: baseline,
+                    findings: findings
                 )
+                try writeJSON(payload, to: gateURL)
+                warnings = payload.warnings
                 outputs["gates"] = gateURL.path
             } catch {
                 gateError = error.localizedDescription
@@ -414,6 +428,8 @@ struct PipelineCommand: ParsableCommand {
             validation: validationPayload,
             gates: gateResults,
             gateError: gateError,
+            findings: findings,
+            warnings: warnings,
             aggregateComparison: comparison,
             outputs: outputs
         )
@@ -448,6 +464,9 @@ struct PipelineCommand: ParsableCommand {
             for error in payload.errors {
                 print("Error: \(error)")
             }
+            for warning in payload.warnings {
+                print("Warning: \(warning)")
+            }
         case .json:
             try CLIOutput.emit(payload, options: output)
         case .jsonl, .rawJSON:
@@ -460,6 +479,8 @@ private struct PipelineAnalysis {
     let validation: ArtifactValidationPayload
     let gates: [EvaluationGateResult]
     let gateError: String?
+    let findings: GateFindings
+    let warnings: [String]
     let aggregateComparison: [EvaluationMetricComparison]
     let outputs: [String: String]
 }

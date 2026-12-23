@@ -323,6 +323,12 @@ struct GateCommand: ParsableCommand {
     )
     var deltaRule: [String] = []
 
+    @Flag(
+        name: .long,
+        help: "Gate the samples that finished even when others threw."
+    )
+    var allowRunErrors = false
+
     @OptionGroup var selection: ArtifactSelectionOptions
     @OptionGroup var outputOptions: StandardOutputOptions
 
@@ -362,7 +368,16 @@ struct GateCommand: ParsableCommand {
             artifact: artifact,
             results: results,
             baseline: baselineArtifact,
-            deltaResults: deltaResults
+            deltaResults: deltaResults,
+            findings: GateFindings(
+                artifact: artifact,
+                baseline: baselineArtifact,
+                allowsRunErrors: allowRunErrors,
+                acceptance: "Pass --allow-run-errors to accept this."
+            )
+        )
+        let coverage = Dictionary(
+            uniqueKeysWithValues: payload.coverage.map { ($0.metric, ", \($0.summary)") }
         )
 
         switch output.format {
@@ -371,15 +386,23 @@ struct GateCommand: ParsableCommand {
                 print(
                     "\(result.passed ? "PASS" : "FAIL") "
                         + "\(result.expression) "
-                        + "(actual \(formattedNumber(result.actual)))"
+                        + "(actual \(formattedNumber(result.actual))"
+                        + "\(coverage[result.resolvedMetric] ?? ""))"
                 )
             }
             for result in deltaResults {
                 print(
                     "\(result.passed ? "PASS" : "FAIL") delta "
                         + "\(result.expression) "
-                        + "(actual \(formattedNumber(result.delta)))"
+                        + "(actual \(formattedNumber(result.delta))"
+                        + "\(coverage[result.resolvedMetric] ?? ""))"
                 )
+            }
+            for error in payload.errors {
+                print("FAIL \(error)")
+            }
+            for warning in payload.warnings {
+                print("WARN \(warning)")
             }
         case .json:
             try CLIOutput.emit(payload, options: output)
@@ -387,9 +410,7 @@ struct GateCommand: ParsableCommand {
             preconditionFailure("Validated output format is exhaustive.")
         }
 
-        if results.contains(where: { !$0.passed })
-            || deltaResults.contains(where: { !$0.passed })
-        {
+        if !payload.passed {
             throw ExitCode.failure
         }
     }

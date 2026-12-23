@@ -129,6 +129,19 @@ public struct EvaluationSample: Codable, Equatable, Sendable {
     }
 
     public var hasFailure: Bool {
-        metrics.contains(where: \.failed)
+        metrics.contains(where: \.failed) || threw
+    }
+
+    /// The feature or an evaluator threw, so the framework stored no metric.
+    public var threw: Bool {
+        errorCount(in: "SubjectInferenceError") + errorCount(in: "EvaluatorErrors") > 0
+    }
+
+    package func errorCount(in column: String) -> Int {
+        switch otherColumns[column] {
+        case nil, .null, .string(""), .object([:]): 0
+        case .array(let errors): errors.count
+        default: 1
+        }
     }
 }
