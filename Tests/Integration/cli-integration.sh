@@ -1039,11 +1039,17 @@ assert_json "$LAST_STDOUT" \
     'd["error"]["code"] == "operation_conflict" and "describe the terminal" in d["error"]["message"] and "large" not in d["error"]["message"]' \
     "the conflict explains what is compared"
 
+mkdir "$WORK/project"
 earlier_run() {
-    env -i SHLVL=3 "$BIN" run --results-path /nonexistent/results --operation-id earlier \
-        --state-directory "$WORK/earlier-state" --allow-empty --output json -- /usr/bin/env
+    (cd "$WORK/project" && env -i SHLVL=3 "$BIN" run --results-path results \
+        --operation-id earlier --state-directory "$WORK/earlier-state" --allow-empty \
+        --output json -- /usr/bin/env)
 }
 earlier_run >"$WORK/earlier-first.json"
+mkdir "$WORK/project/results"
+earlier_run >"$WORK/repeat-results.json"
+assert_json "$WORK/repeat-results.json" 'd["replayed"] is True' \
+    "a run repeats after its results folder was created"
 # Rewrites the receipt with the digest that 1.0.0 and 1.1.0 store.
 earlier_receipt() {
     python3 - "$WORK/earlier-first.json" "$WORK/earlier-state" "$1" <<'PY'
@@ -1063,7 +1069,7 @@ path = next(state.glob("*.json"))
 receipt = json.loads(path.read_text())
 receipt["inputDigest"] = digest({
     "command": ["/usr/bin/env"],
-    "resultsPath": "/nonexistent/results",
+    "resultsPath": first["resultsPath"],
     "environmentDigest": digest(environment),
     "includeExisting": False,
     "allowEmpty": True,
@@ -1239,11 +1245,51 @@ STUB_EVALUATION="$BASE" "$BIN" export "$WORK/empty.xcresult" \
     --xcode "$STUB_XCODE" --force --output json >"$WORK/export-one.json"
 assert_json "$WORK/export-one.json" 'len(d["exportedFiles"]) == 1' \
     "export with an evaluation succeeds"
+mkdir -p "$WORK/locked/inside"
+touch "$WORK/locked/inside/file"
+chmod 555 "$WORK/locked/inside"
+STUB_EVALUATION="$BASE" "$BIN" export "$WORK/empty.xcresult" --xcode "$STUB_XCODE" \
+    --output-path "$WORK/locked" --force --output json \
+    >/dev/null 2>"$WORK/export-locked.stderr"
+chmod -R u+w "$WORK"/.locked.*
+test -f "$WORK/locked/baseline.xcevalresult" -a ! -e "$WORK/locked/inside"
+assert_contains "$WORK/export-locked.stderr" "could not be deleted" \
+    "a forced export succeeds beside an old file that cannot be deleted"
+
+STUB_EVALUATION="$BASE" STUB_BARRIER="$WORK/race" "$BIN" export "$WORK/empty.xcresult" \
+    --xcode "$STUB_XCODE" --output-path "$WORK/raced" --output json \
+    >"$WORK/export-raced.json" 2>/dev/null &
+EXPORT_PID=$!
+for _ in $(seq 1 200); do
+    if [[ -e "$WORK/race.waiting" ]]; then break; fi
+    sleep 0.1
+done
+mkdir "$WORK/raced"
+touch "$WORK/race.open"
+expect_status 2 "an export whose destination appeared" wait "$EXPORT_PID"
+assert_json "$WORK/export-raced.json" '"--force" in d["error"]["message"]' \
+    "a raced export names the option"
+
+STUB_BARRIER="$WORK/cancel-test" "$BIN" test --xcode "$STUB_XCODE" \
+    --output-path "$WORK/test-cancelled" --output json -- test \
+    >"$WORK/test-cancelled.json" &
+TEST_PID=$!
+for _ in $(seq 1 200); do
+    if [[ -e "$WORK/cancel-test.waiting" ]]; then break; fi
+    sleep 0.1
+done
+kill -TERM "$TEST_PID"
+expect_status 2 "a test cancelled during its export" wait "$TEST_PID"
+assert_json "$WORK/test-cancelled.json" 'd["exportError"] == "The export was cancelled."' \
+    "a cancelled test export says so"
+test ! -e "$WORK/test-cancelled"
+mark "a cancelled test leaves no output folder"
+
 expect_failure "test without evaluations fails" \
     "$BIN" test --xcode "$STUB_XCODE" \
         --result-bundle-path "$WORK/stub-tests.xcresult" --output json -- test
 assert_json "$LAST_STDOUT" \
-    'd["process"]["status"] == 0 and "stub-tests.xcresult" in d["exportError"]' \
+    'd["process"]["status"] == 0 and d["manifest"] == [] and "stub-tests.xcresult" in d["exportError"]' \
     "test reports missing evaluations"
 STUB_EVALUATION="$BASE" "$BIN" test --xcode "$STUB_XCODE" \
     --result-bundle-path "$WORK/stub-tests.xcresult" --force \

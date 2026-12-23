@@ -1,6 +1,89 @@
 import ArgumentParser
+import Darwin
 import Foundation
 import XCEvalCore
+
+/// Exports into a directory of its own and moves that to `destination`.
+///
+/// Another export can use the same destination, so a failure removes only what
+/// this one wrote. Existing output stays until the new export is complete.
+func exportEvaluations(
+    from xcresult: URL,
+    to destination: URL,
+    installation: XcodeInstallation,
+    testID: String?,
+    onlyFailures: Bool,
+    allowEmpty: Bool,
+    replacesExisting: Bool
+) throws -> XcodeEvaluationExport {
+    let fileManager = FileManager.default
+    // Reading the attributes does not follow a link, and neither does moving it.
+    func destinationExists() -> Bool {
+        (try? fileManager.attributesOfItem(atPath: destination.path)) != nil
+    }
+    let staging = destination.deletingLastPathComponent().appendingPathComponent(
+        ".\(destination.lastPathComponent).\(UUID().uuidString)"
+    )
+    let previous = staging.appendingPathExtension("old")
+    defer { try? fileManager.removeItem(at: staging) }
+    let staged = try XcodeEvaluationExporter.export(
+        xcresult: xcresult,
+        outputDirectory: staging,
+        installation: installation,
+        testID: testID,
+        onlyFailures: onlyFailures
+    )
+    if staged.files.isEmpty, !allowEmpty, !onlyFailures {
+        throw XCEvalCLIError.noExportedEvaluations(
+            resultBundle: xcresult.path,
+            testID: testID,
+            manifest: staged.manifest
+        )
+    }
+
+    func discardPrevious(at url: URL) {
+        do {
+            try fileManager.removeItem(at: url)
+        } catch {
+            FileHandle.standardError.write(
+                Data("The old export could not be deleted: \(url.path)\n".utf8)
+            )
+        }
+    }
+    guard replacesExisting, destinationExists() else {
+        do {
+            return try staged.moved(to: destination)
+        } catch {
+            guard destinationExists() else { throw error }
+            throw UnusableInputError("The new export was discarded. " + existingOutputMessage)
+        }
+    }
+    // A swap leaves no moment without an export at the destination.
+    if renamex_np(staging.path, destination.path, UInt32(RENAME_SWAP)) == 0 {
+        discardPrevious(at: staging)
+        return try staged.relocated(to: destination)
+    }
+    // Not every file system can swap.
+    try fileManager.moveItem(at: destination, to: previous)
+    do {
+        let artifacts = try staged.moved(to: destination)
+        discardPrevious(at: previous)
+        return artifacts
+    } catch {
+        var message =
+            "The new export was discarded, because it could not be moved to "
+            + "\(destination.path): \(error.localizedDescription)"
+        do {
+            try fileManager.moveItem(at: previous, to: destination)
+        } catch {
+            message += " The old one is in \(previous.path)."
+        }
+        throw UnusableInputError(message)
+    }
+}
+
+private let existingOutputMessage =
+    "The output directory already exists. Pass --force to replace it."
 
 struct ExportCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
@@ -60,45 +143,15 @@ struct ExportCommand: ParsableCommand {
         let installation = try XcodeLocator.evaluationCapableInstallation(
             preferredPath: xcode
         )
-        // Another export can use the same destination, so this one writes to a
-        // directory of its own and removes only that.
-        let staging = destination.deletingLastPathComponent().appendingPathComponent(
-            ".\(destination.lastPathComponent).\(UUID().uuidString)"
-        )
-        let fileManager = FileManager.default
-        var hasRemovedDestination = false
-        defer {
-            if !hasRemovedDestination { try? fileManager.removeItem(at: staging) }
-        }
-        let staged = try XcodeEvaluationExporter.export(
-            xcresult: input,
-            outputDirectory: staging,
+        let artifacts = try exportEvaluations(
+            from: input,
+            to: destination,
             installation: installation,
             testID: testID,
-            onlyFailures: onlyFailures
+            onlyFailures: onlyFailures,
+            allowEmpty: allowEmpty,
+            replacesExisting: force
         )
-        if staged.files.isEmpty, !allowEmpty, !onlyFailures {
-            throw XCEvalCLIError.noExportedEvaluations(
-                resultBundle: input.path,
-                testID: testID
-            )
-        }
-        // Reading the attributes does not follow a link, and neither does
-        // removing it.
-        if force, (try? fileManager.attributesOfItem(atPath: destination.path)) != nil {
-            try fileManager.removeItem(at: destination)
-            hasRemovedDestination = true
-        }
-        let artifacts: XcodeEvaluationExport
-        do {
-            artifacts = try staged.moved(to: destination)
-        } catch {
-            guard hasRemovedDestination else { throw error }
-            throw UnusableInputError(
-                "The new export is in \(staging.path), because it could not be moved: "
-                    + error.localizedDescription
-            )
-        }
         try emitExport(
             artifacts,
             input: input,
@@ -115,9 +168,7 @@ struct ExportCommand: ParsableCommand {
         }
         guard fileManager.fileExists(atPath: destination.path) else { return }
         guard force else {
-            throw UnusableInputError(
-                "The output directory already exists. Pass --force to replace it."
-            )
+            throw UnusableInputError(existingOutputMessage)
         }
         try validateForcedReplacement(
             targets: [destination],
