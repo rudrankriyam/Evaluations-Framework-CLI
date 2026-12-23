@@ -1200,6 +1200,21 @@ if [[ -n "$(find "$WORK" -maxdepth 1 -name '.*.*-*-*-*-*')" ]]; then
     exit 1
 fi
 mark "export removes its temporary directory"
+expect_status 2 "a failed forced export" \
+    "$BIN" export "$WORK/empty.xcresult" --xcode "$STUB_XCODE" \
+        --output-path "$WORK/shared" --force --output json
+test -f "$WORK/shared/baseline.xcevalresult"
+mark "a failed forced export keeps the old output"
+ln -s "$WORK/shared" "$WORK/linked"
+"$BIN" export "$WORK/empty.xcresult" --xcode "$STUB_XCODE" \
+    --output-path "$WORK/linked" --allow-empty --force --output json >/dev/null
+test ! -L "$WORK/linked"
+test -f "$WORK/shared/baseline.xcevalresult"
+mark "a forced export replaces a link and keeps its target"
+"$BIN" export "$WORK/empty.xcresult" --xcode "$STUB_XCODE" \
+    --output-path "$WORK/dangling" --allow-empty --force --output json >/dev/null
+test -d "$WORK/dangling" -a ! -L "$WORK/dangling"
+mark "a forced export replaces a dangling link"
 "$BIN" export "$WORK/empty.xcresult" --xcode "$STUB_XCODE" \
     --allow-empty --output json >"$WORK/export-empty.json"
 assert_json "$WORK/export-empty.json" 'd["exportedFiles"] == []' \

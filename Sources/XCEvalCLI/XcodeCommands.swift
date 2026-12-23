@@ -65,7 +65,11 @@ struct ExportCommand: ParsableCommand {
         let staging = destination.deletingLastPathComponent().appendingPathComponent(
             ".\(destination.lastPathComponent).\(UUID().uuidString)"
         )
-        defer { try? FileManager.default.removeItem(at: staging) }
+        let fileManager = FileManager.default
+        var hasRemovedDestination = false
+        defer {
+            if !hasRemovedDestination { try? fileManager.removeItem(at: staging) }
+        }
         let staged = try XcodeEvaluationExporter.export(
             xcresult: input,
             outputDirectory: staging,
@@ -79,7 +83,22 @@ struct ExportCommand: ParsableCommand {
                 testID: testID
             )
         }
-        let artifacts = try staged.moved(to: destination)
+        // Reading the attributes does not follow a link, and neither does
+        // removing it.
+        if force, (try? fileManager.attributesOfItem(atPath: destination.path)) != nil {
+            try fileManager.removeItem(at: destination)
+            hasRemovedDestination = true
+        }
+        let artifacts: XcodeEvaluationExport
+        do {
+            artifacts = try staged.moved(to: destination)
+        } catch {
+            guard hasRemovedDestination else { throw error }
+            throw UnusableInputError(
+                "The new export is in \(staging.path), because it could not be moved: "
+                    + error.localizedDescription
+            )
+        }
         try emitExport(
             artifacts,
             input: input,
@@ -110,7 +129,6 @@ struct ExportCommand: ParsableCommand {
                 )
             ]
         )
-        try fileManager.removeItem(at: destination)
     }
 
     private func emitExport(

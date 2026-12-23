@@ -10,7 +10,8 @@
   has no operation data, and a delta rule names the baseline when its value is
   not a number.
 - A failed `export` no longer leaves its output directory behind, so it can be
-  repeated without `--force`.
+  repeated without `--force`. With `--force`, the old output stays until the new
+  export has succeeded.
 - Repeating `run --operation-id` for a command after `--` from another terminal
   window no longer reports a conflict because of variables that only describe the
   terminal, such as `TERM_SESSION_ID`. Any other changed variable is still a
