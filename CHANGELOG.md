@@ -18,8 +18,11 @@
   and `compare`, and `validate` warns about them.
 - **Behavior change:** exit status 1 now means that a check ran and failed, 2
   that the command could not run, and 64 that the arguments were wrong. JSON
-  output used to exit 1 for all three. A failed pipeline stage exits 2; its own
-  status stays in the report.
+  output used to exit 1 for all three. Text output changes too: a missing file
+  goes from 1 to 2, an invalid rule from 1 to 64, and an input that resolves to
+  several artifacts from 64 to 2. A failed pipeline stage exits 2; its own
+  status stays in the report. Repeating a failed `run --operation-id` returns
+  the status of the producer instead of 1.
 
 ## 1.0.0
 

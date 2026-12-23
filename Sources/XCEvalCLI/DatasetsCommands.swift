@@ -582,7 +582,7 @@ private func loadDatasetRecords(_ url: URL) throws -> LoadedDataset {
     }
     let lines = data.split(separator: 0x0A)
     guard !lines.isEmpty else {
-        throw ValidationError("The dataset contains no records: \(url.path)")
+        throw UnusableInputError("The dataset contains no records: \(url.path)")
     }
     return LoadedDataset(
         format: .jsonLines,

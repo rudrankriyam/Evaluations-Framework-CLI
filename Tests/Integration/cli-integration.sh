@@ -418,6 +418,14 @@ assert_json "$LAST_STDOUT" \
     'd["valid"] is True and d["warningCount"] == 4' \
     "strict validation still emits JSON"
 
+cp "$BASE" "$WORK/unreadable.xcevalresult"
+: >"$WORK/empty.dataset.jsonl"
+chmod 000 "$WORK/unreadable.xcevalresult"
+expect_status 2 "unreadable input cannot be validated" \
+    "$BIN" validate "$WORK/unreadable.xcevalresult" --output json
+chmod 600 "$WORK/unreadable.xcevalresult"
+expect_status 2 "empty dataset is unusable input" \
+    "$BIN" datasets validate "$WORK/empty.dataset.jsonl" --sample-key /id --output json
 expect_status 1 "malformed JSONL fails validation" \
     "$BIN" validate "$WORK/malformed.jsonl" --output json
 assert_json "$LAST_STDOUT" \
