@@ -263,6 +263,17 @@ Text is the default in an interactive terminal. JSON is the default when output
 is piped. Use `-` as an input path to read a result or collection from stdin.
 Use `--output text|json|jsonl|raw-json|apple-json` where supported.
 
+## Exit Status
+
+| Status | Meaning |
+| --- | --- |
+| 0 | The command succeeded and every check passed. |
+| 1 | A check ran and failed: a gate, `validate`, `datasets validate`, or `api verify`. |
+| 2 | The command could not run: missing or unusable input, an unknown metric, no suitable Xcode, no evaluations, or a failed pipeline stage. |
+| 64 | The arguments were wrong. |
+
+`run` and `test` wrap one command and return its status when it is not zero.
+
 ## External Agent Control Loop
 
 The agent is the caller. `xceval` is the tool surface and evidence protocol:

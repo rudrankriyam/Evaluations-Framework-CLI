@@ -116,13 +116,24 @@ struct ValidateCommand: ParsableCommand {
         } catch {
             let payload = ValidationPayload(loadError: error.localizedDescription)
             try emit(payload, output: output)
-            throw ExitCode.failure
+            throw isUnreadable(error) ? ExitCode.couldNotRun : .failure
         }
 
         let payload = ValidationPayload(artifacts: artifacts)
         try emit(payload, output: output)
         if !payload.valid || (strict && payload.warningCount > 0) {
             throw ExitCode.failure
+        }
+    }
+
+    /// Separates input that could not be read from input that is not valid.
+    private func isUnreadable(_ error: Error) -> Bool {
+        switch error {
+        case EvaluationArtifactLoaderError.pathDoesNotExist,
+            EvaluationArtifactLoaderError.cannotEnumerate:
+            true
+        default:
+            error is UnusableInputError || (error as? CocoaError)?.isFileError == true
         }
     }
 

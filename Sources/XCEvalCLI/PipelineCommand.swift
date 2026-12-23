@@ -88,7 +88,7 @@ struct PipelineCommand: ParsableCommand {
             )
             try writePipelinePayload(payload, context: context)
             try emit(payload, output: output)
-            throw failed.status == 0 ? ExitCode.failure : ExitCode(failed.status)
+            throw ExitCode.couldNotRun
         }
 
         let artifacts = try producedArtifacts(
@@ -141,7 +141,7 @@ struct PipelineCommand: ParsableCommand {
         try emit(payload, output: output)
 
         if !payload.passed {
-            throw ExitCode.failure
+            throw analysis.gateError == nil ? ExitCode.failure : .couldNotRun
         }
     }
 
@@ -149,7 +149,7 @@ struct PipelineCommand: ParsableCommand {
         from url: URL
     ) throws -> EvaluationPipelineConfiguration {
         guard FileManager.default.fileExists(atPath: url.path) else {
-            throw ValidationError(
+            throw UnusableInputError(
                 "The pipeline manifest does not exist: \(url.path)"
             )
         }
@@ -166,7 +166,7 @@ struct PipelineCommand: ParsableCommand {
         let url = context.artifactsDirectory
         if fileManager.fileExists(atPath: url.path) {
             guard force else {
-                throw ValidationError(
+                throw UnusableInputError(
                     """
                     Pipeline artifacts already exist at \(url.path). Pass \
                     --force to replace them.
@@ -255,7 +255,7 @@ struct PipelineCommand: ParsableCommand {
             )
         }
         guard !artifacts.isEmpty else {
-            throw ValidationError(
+            throw UnusableInputError(
                 """
                 Pipeline stages succeeded but no new or changed evaluation \
                 artifacts were found under \(context.resultsPath.path). Use \
@@ -277,12 +277,12 @@ struct PipelineCommand: ParsableCommand {
                     || artifact.resultID == selection?.resultID)
         }
         guard !selected.isEmpty else {
-            throw ValidationError(
+            throw UnusableInputError(
                 "No produced artifact matches the pipeline selection."
             )
         }
         guard selected.count == 1 else {
-            throw ValidationError(
+            throw UnusableInputError(
                 """
                 Pipeline resolved to \(selected.count) artifacts. Add selection \
                 with evaluationID or resultID to the manifest.
