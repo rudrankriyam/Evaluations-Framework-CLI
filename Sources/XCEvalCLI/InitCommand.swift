@@ -152,7 +152,7 @@ private struct EvaluationStarterProject {
         let fileManager = FileManager.default
         if fileManager.fileExists(atPath: destination.path) {
             guard force else {
-                throw ValidationError(
+                throw UnusableInputError(
                     """
                     Destination already exists at \(destination.path). Pass \
                     --force to replace it.
