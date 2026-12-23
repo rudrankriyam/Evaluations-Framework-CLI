@@ -18,12 +18,12 @@ public struct EvaluationDeltaGateRule: Codable, Equatable, Sendable {
         baseline: EvaluationArtifact,
         candidate: EvaluationArtifact
     ) throws -> EvaluationDeltaGateResult {
-        let match = try candidate.gateMetric(named: metric)
+        let match = try candidate.gateMetrics(named: metric, baseline: baseline)
         guard
-            let baselineValue = try baseline.gateMetric(named: metric).value,
-            let candidateValue = match.value
+            let baselineValue = match.baseline.value,
+            let candidateValue = match.candidate.value
         else {
-            throw EvaluationGateError.nonNumericMetric(match.name)
+            throw EvaluationGateError.nonNumericMetric(match.candidate.name)
         }
         let delta = candidateValue - baselineValue
 
@@ -44,7 +44,7 @@ public struct EvaluationDeltaGateRule: Codable, Equatable, Sendable {
         }
         return EvaluationDeltaGateResult(
             expression: expression,
-            resolvedMetric: match.name,
+            resolvedMetric: match.candidate.name,
             baseline: baselineValue,
             candidate: candidateValue,
             delta: delta,
