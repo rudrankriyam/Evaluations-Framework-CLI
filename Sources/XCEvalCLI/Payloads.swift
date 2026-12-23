@@ -238,17 +238,23 @@ struct GateFindings {
     private(set) var warnings: [String] = []
 
     /// `isChecked` is false when nobody asked for a gate, so nothing can fail.
+    /// A baseline that no rule reads only causes warnings.
     init(
         artifact: EvaluationArtifact,
         baseline: EvaluationArtifact?,
         isChecked: Bool = true,
+        isBaselineChecked: Bool = true,
         allowsRunErrors: Bool,
         acceptance: String
     ) {
-        for (artifact, prefix) in [(artifact, ""), (baseline, "Baseline: ")] {
+        for (artifact, prefix, isChecked) in [
+            (artifact, "", isChecked),
+            (baseline, "Baseline: ", isChecked && isBaselineChecked)
+        ] {
             guard let artifact else { continue }
-            if isChecked, artifact.samples.isEmpty {
-                errors.append("\(prefix)The artifact has no sample rows, so there is nothing to gate.")
+            if artifact.samples.isEmpty {
+                let message = "\(prefix)The artifact has no sample rows."
+                if isChecked { errors.append(message) } else { warnings.append(message) }
             }
             if let runErrors = artifact.runErrorSummary {
                 if isChecked, !allowsRunErrors {

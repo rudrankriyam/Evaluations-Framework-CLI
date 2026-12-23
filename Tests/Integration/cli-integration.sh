@@ -543,6 +543,11 @@ expect_status 1 "gate fails when samples threw" \
 assert_json "$LAST_STDOUT" \
     'd["passed"] is False and d["rules"][0]["passed"] is True and "2 sample(s) threw" in d["errors"][0] and "--allow-run-errors" in d["errors"][0]' \
     "gate reports samples that threw"
+expect_status 1 "gate fails when baseline samples threw" \
+    "$BIN" gate "$BASE" --baseline "$WORK/run-errors.xcevalresult" \
+        --delta-rule "Mean of Accuracy<=1" --output json
+assert_json "$LAST_STDOUT" 'd["errors"][0].startswith("Baseline: 2 sample(s) threw")' \
+    "gate reports baseline samples that threw"
 "$BIN" gate "$WORK/run-errors.xcevalresult" --rule "Mean of Accuracy>=0.9" \
     --allow-run-errors --output json >"$WORK/gate-allowed-errors.json"
 assert_json "$WORK/gate-allowed-errors.json" \
@@ -898,14 +903,14 @@ expect_failure "pipeline gate fails when samples threw" \
 assert_json "$LAST_STDOUT" \
     'd["passed"] is False and d["gates"][0]["passed"] is True and "2 sample(s) threw" in d["errors"][0] and "allowsRunErrors" in d["errors"][0]' \
     "pipeline reports samples that threw"
-expect_status 1 "pipeline gate fails when baseline samples threw" \
+expect_status 0 "pipeline gate passes when only baseline samples threw" \
     "$BIN" pipeline "$PIPELINE_ROOT/success/xceval.pipeline.json" \
         --set "SOURCE=$BASE" \
         --set "BASELINE=$WORK/run-errors.xcevalresult" \
         --force \
         --output json
 assert_json "$LAST_STDOUT" \
-    'd["errors"][0].startswith("Baseline: 2 sample(s) threw")' \
+    'd["passed"] is True and d["errors"] == [] and any(w.startswith("Baseline: 2 sample(s) threw") for w in d["warnings"])' \
     "pipeline reports baseline samples that threw"
 "$BIN" pipeline "$PIPELINE_ROOT/no-gates/xceval.pipeline.json" \
     --set "SOURCE=$WORK/run-errors.xcevalresult" \

@@ -8,13 +8,16 @@ A CI job that was green with 1.0.0 can turn red with this version.
 
 | What | 1.0.0 | 1.1.0 | What to do |
 |---|---|---|---|
-| Gate on a run where samples or evaluators threw | 0 | 1 | Fix the run, or accept it with `--allow-run-errors` (`"allowsRunErrors": true` in a pipeline manifest) |
+| Gate on a run where samples or evaluators threw. For `gate`, the baseline counts too | 0 | 1 | Fix the run, or accept it with `--allow-run-errors` (`"allowsRunErrors": true` in a pipeline manifest) |
 | Gate on a result with a summary but no sample rows | 0 | 1 | Check why the run saved no samples |
-| `Mean of Accuracy` when only groups have that value | 0, first group | 2 | Name the group: `Holdout/Mean of Accuracy>=0.9` |
+| `validate --strict` on a run where samples or evaluators threw | 0 | 1 | Fix the run, or validate without `--strict` |
+| `Mean of Accuracy` when several groups have that value | 0, first group | 2 | Name the group: `Holdout/Mean of Accuracy>=0.9` |
 | `export` or `test` finds no evaluations | 0 | 2 | Pass `--allow-empty` if that is expected |
-| Missing or unreadable input, unknown metric | 1 | 2 | Update scripts that compare the exit status |
-| Invalid rule or option | 1, or 64 | 64 | Same |
+| Missing or unreadable input, unknown metric | 1, or 64 as text | 2 | Update scripts that compare the exit status |
+| Invalid rule or option | 1, or 64 as text | 64 | Same |
+| Invalid rule in a pipeline manifest | 1 | 2 | Same |
 | Input resolves to several artifacts | 1, or 64 as text | 2 | Same |
+| Output already exists and `--force` is missing | 1, or 64 as text | 2 | Same |
 | Failed pipeline stage | status of the stage | 2 | Read the status in the report |
 | Repeated failed `run --operation-id` | 1 | status of the producer, or 2 | Same as the first run |
 
@@ -29,7 +32,8 @@ A CI job that was green with 1.0.0 can turn red with this version.
   again.
 - `gate` prints how many samples each gated value covers. `gate` and `pipeline`
   warn when that is not all of them, and when the run did not find a metric or
-  an earlier result. A pipeline without gates warns about samples that threw.
+  an earlier result. A pipeline without gates warns about samples that threw,
+  and so does a pipeline whose baseline has them.
 - Samples that threw now count as failures in `samples`, `select`, `evidence`,
   and `compare`, and `validate` warns about them.
 - `export` and `test` fail when the result bundle has no evaluations. With
