@@ -405,6 +405,7 @@ public struct XCEvalPipelineStep: Codable, Equatable, Sendable {
     public let name: String
     public let command: [String]
     public let status: Int32
+    public let terminationReason: XCEvalProcessTerminationReason?
     public let standardOutputPath: String
     public let standardErrorPath: String
 }

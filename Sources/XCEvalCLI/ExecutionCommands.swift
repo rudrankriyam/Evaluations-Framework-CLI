@@ -815,10 +815,13 @@ struct TestCommand: ParsableCommand {
             installation: installation,
             resultBundle: locations.resultBundle
         )
-        let export = exportEvaluations(
-            installation: installation,
-            locations: locations
-        )
+        let export =
+            process.terminationReason == .cancelled
+            ? TestExportOutcome(result: nil, error: "The test run was cancelled.")
+            : exportEvaluations(
+                installation: installation,
+                locations: locations
+            )
 
         let payload = TestPayload(
             xcodebuildArguments: xcodebuildArguments,
@@ -856,7 +859,8 @@ struct TestCommand: ParsableCommand {
                 resultBundle.path
             ],
             currentDirectory: workingDirectory.map(expandedURL),
-            environment: XcodeLocator.environment(for: installation)
+            environment: XcodeLocator.environment(for: installation),
+            options: ProcessExecutionOptions(handlesInterruptSignals: true)
         )
     }
 
