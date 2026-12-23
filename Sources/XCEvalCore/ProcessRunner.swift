@@ -120,7 +120,11 @@ public enum ProcessRunner {
         try? stderrPipe.fileHandleForWriting.close()
 
         let processIdentifier = process.processIdentifier
-        let ownsProcessGroup = setpgid(processIdentifier, processIdentifier) == 0
+        // Foundation already starts the child in its own group, and setpgid
+        // fails once the child has called exec.
+        let ownsProcessGroup =
+            setpgid(processIdentifier, processIdentifier) == 0
+            || getpgid(processIdentifier) == processIdentifier
         controller.register(
             process: process,
             processIdentifier: processIdentifier,
@@ -159,6 +163,12 @@ public enum ProcessRunner {
         }
         process.waitUntilExit()
         controller.markFinished()
+        if ownsProcessGroup, controller.requestedReason != nil {
+            stopRemainingGroup(
+                processIdentifier,
+                gracePeriod: options.terminationGracePeriod
+            )
+        }
         readers.finish()
 
         let endedAt = DispatchTime.now().uptimeNanoseconds
@@ -190,6 +200,23 @@ public enum ProcessRunner {
             standardOutputLog: stdout.metadata,
             standardErrorLog: stderr.metadata
         )
+    }
+
+    /// Stops descendants that outlive the group leader.
+    ///
+    /// The kernel does not reuse a group identifier while the group has members.
+    private static func stopRemainingGroup(
+        _ group: Int32,
+        gracePeriod: TimeInterval
+    ) {
+        let deadline = Date().addingTimeInterval(gracePeriod)
+        while Darwin.kill(-group, 0) == 0 {
+            guard Date() < deadline else {
+                _ = Darwin.kill(-group, SIGKILL)
+                return
+            }
+            Thread.sleep(forTimeInterval: 0.02)
+        }
     }
 
     private static func validateLogDestinations(

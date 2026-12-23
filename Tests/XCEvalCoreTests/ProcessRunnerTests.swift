@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import Testing
 
@@ -132,6 +133,33 @@ func processTaskCancellationTerminatesChild() async throws {
     #expect(result.status != 0)
     #expect(result.duration < 5)
     #expect(result.standardOutputString == "started")
+}
+
+@Test("Cancellation stops descendants that ignore termination")
+func processCancellationStopsStubbornDescendants() throws {
+    let result = try ProcessRunner.run(
+        executable: URL(fileURLWithPath: "/bin/sh"),
+        arguments: [
+            "-c",
+            "/bin/sh -c 'trap \"\" TERM; echo $$; while :; do sleep 0.1; done' & wait"
+        ],
+        options: ProcessExecutionOptions(
+            timeout: 1,
+            terminationGracePeriod: 0.3
+        )
+    )
+    let descendant = try #require(
+        Int32(result.standardOutputString.trimmingCharacters(in: .whitespacesAndNewlines))
+    )
+    defer { _ = Darwin.kill(descendant, SIGKILL) }
+
+    #expect(result.terminationReason == .timedOut)
+    var isRunning = true
+    for _ in 0..<100 where isRunning {
+        isRunning = Darwin.kill(descendant, 0) == 0
+        if isRunning { Thread.sleep(forTimeInterval: 0.02) }
+    }
+    #expect(!isRunning)
 }
 
 @Test("Process completion is not blocked by a detached descendant's pipe")

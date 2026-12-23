@@ -748,6 +748,17 @@ write("step-failure", {
     }],
 })
 
+write("cancelled", {
+    "schemaVersion": "xceval.pipeline/v1",
+    "name": "Cancelled pipeline",
+    "artifactsDirectory": "artifacts",
+    "resultsPath": "results",
+    "steps": [{
+        "name": "wait",
+        "command": ["/bin/sh", "-c", "echo $$ >stage.pid; exec sleep 60"],
+    }],
+})
+
 write("existing", {
     "schemaVersion": "xceval.pipeline/v1",
     "name": "Existing artifact pipeline",
@@ -803,6 +814,27 @@ assert_json "$LAST_STDOUT" \
 test -f "$PIPELINE_ROOT/step-failure/artifacts/logs/01-explode.stderr.log"
 mark "failed stage logs"
 
+"$BIN" pipeline "$PIPELINE_ROOT/cancelled/xceval.pipeline.json" \
+    --output json >"$WORK/pipeline-cancelled.json" &
+PIPELINE_PID=$!
+STAGE_PID_FILE="$PIPELINE_ROOT/cancelled/stage.pid"
+for _ in $(seq 1 200); do
+    if [[ -s "$STAGE_PID_FILE" ]]; then break; fi
+    sleep 0.1
+done
+STAGE_PID="$(cat "$STAGE_PID_FILE")"
+kill -TERM "$PIPELINE_PID"
+expect_failure "cancelled pipeline fails" wait "$PIPELINE_PID"
+if kill -0 "$STAGE_PID" 2>/dev/null; then
+    kill -KILL "$STAGE_PID"
+    echo "Cancelled pipeline left its stage running" >&2
+    exit 1
+fi
+mark "cancelled pipeline stops its stage"
+assert_json "$WORK/pipeline-cancelled.json" \
+    'd["passed"] is False and "was cancelled" in d["errors"][0]' \
+    "cancelled pipeline report"
+
 expect_failure "pipeline unresolved variable" \
     "$BIN" pipeline "$PIPELINE_ROOT/existing/xceval.pipeline.json" \
         --include-existing \
@@ -840,6 +872,72 @@ expect_failure "test reserves combined result bundle path" \
     "$BIN" test --output json -- "-resultBundlePath=$WORK/result.xcresult" test
 expect_failure "export rejects missing xcresult" \
     "$BIN" export "$WORK/missing.xcresult" --output json
+
+STUB_DEVELOPER="$WORK/Stub Xcode.app/Contents/Developer"
+mkdir -p "$STUB_DEVELOPER/usr/bin" \
+    "$STUB_DEVELOPER/Platforms/MacOSX.platform/Developer/Library/Frameworks/Evaluations.framework"
+cat >"$STUB_DEVELOPER/usr/bin/xcrun" <<'SH'
+#!/bin/sh
+tool="$(dirname "$0")/$1"
+shift
+exec "$tool" "$@"
+SH
+cat >"$STUB_DEVELOPER/usr/bin/xcodebuild" <<'SH'
+#!/bin/sh
+if [ "$1" = -version ]; then
+    printf 'Xcode 27.2\nBuild version STUB\n'
+    exit 0
+fi
+while [ $# -gt 0 ]; do
+    if [ "$1" = -resultBundlePath ]; then mkdir -p "$2"; fi
+    shift
+done
+SH
+cat >"$STUB_DEVELOPER/usr/bin/xcresulttool" <<'SH'
+#!/bin/sh
+case "$*" in *--help*) echo "Export evaluation result attachments."; exit 0 ;; esac
+while [ $# -gt 0 ]; do
+    if [ "$1" = --output-path ]; then output="$2"; fi
+    shift
+done
+mkdir -p "$output"
+echo '[]' >"$output/manifest.json"
+if [ -n "${STUB_EVALUATION:-}" ]; then cp "$STUB_EVALUATION" "$output/"; fi
+SH
+chmod +x "$STUB_DEVELOPER/usr/bin/"*
+STUB_XCODE="$WORK/Stub Xcode.app"
+mkdir -p "$WORK/empty.xcresult"
+expect_failure "export without evaluations fails" \
+    "$BIN" export "$WORK/empty.xcresult" --xcode "$STUB_XCODE" \
+        --test-id Missing/test --output json
+assert_json "$LAST_STDOUT" \
+    'd["error"]["code"] == "artifact_not_found" and "empty.xcresult" in d["error"]["message"] and "Missing/test" in d["error"]["message"]' \
+    "empty export names the bundle and test"
+"$BIN" export "$WORK/empty.xcresult" --xcode "$STUB_XCODE" \
+    --allow-empty --force --output json >"$WORK/export-empty.json"
+assert_json "$WORK/export-empty.json" 'd["exportedFiles"] == []' \
+    "export allows an explicit empty result"
+"$BIN" export "$WORK/empty.xcresult" --xcode "$STUB_XCODE" \
+    --only-failures --force --output json >"$WORK/export-no-failures.json"
+assert_json "$WORK/export-no-failures.json" 'd["exportedFiles"] == []' \
+    "export accepts no failing evaluations"
+STUB_EVALUATION="$BASE" "$BIN" export "$WORK/empty.xcresult" \
+    --xcode "$STUB_XCODE" --force --output json >"$WORK/export-one.json"
+assert_json "$WORK/export-one.json" 'len(d["exportedFiles"]) == 1' \
+    "export with an evaluation succeeds"
+expect_failure "test without evaluations fails" \
+    "$BIN" test --xcode "$STUB_XCODE" \
+        --result-bundle-path "$WORK/stub-tests.xcresult" --output json -- test
+assert_json "$LAST_STDOUT" \
+    'd["process"]["status"] == 0 and "stub-tests.xcresult" in d["exportError"]' \
+    "test reports missing evaluations"
+STUB_EVALUATION="$BASE" "$BIN" test --xcode "$STUB_XCODE" \
+    --result-bundle-path "$WORK/stub-tests.xcresult" --force \
+    --output json -- test >"$WORK/test-one.json"
+assert_json "$WORK/test-one.json" \
+    'len(d["exportedFiles"]) == 1 and d.get("exportError") is None' \
+    "test with an evaluation succeeds"
+
 expect_failure "schema distinguishes invalid Xcode path" \
     "$BIN" schema --xcode "$WORK/missing.app"
 assert_contains "$LAST_STDERR" "not an Xcode.app" "invalid Xcode path diagnostic"

@@ -23,6 +23,7 @@ enum XCEvalCLIError: LocalizedError {
         operationID: String,
         component: String
     )
+    case noExportedEvaluations(resultBundle: String, testID: String?)
 
     var errorDescription: String? {
         switch self {
@@ -34,6 +35,11 @@ enum XCEvalCLIError: LocalizedError {
         case .operationEvidenceUnavailable(let operationID, let component):
             "Operation '\(operationID)' cannot reconstruct its run response "
                 + "because \(component) is unavailable."
+        case .noExportedEvaluations(let resultBundle, let testID):
+            "No .xcevalresult attachments were found in \(resultBundle)"
+                + (testID.map { " for test '\($0)'" } ?? "")
+                + ". Check that a test using the .evaluates trait ran, or pass "
+                + "--allow-empty."
         }
     }
 }
@@ -97,6 +103,10 @@ private func classifyMachineError(
                     "component": .string(component)
                 ]
             )
+        case .noExportedEvaluations(let resultBundle, let testID):
+            var details: [String: JSONValue] = ["path": .string(resultBundle)]
+            if let testID { details["testID"] = .string(testID) }
+            return ("artifact_not_found", false, details)
         }
     }
     if let error = error as? EvaluationArtifactLoaderError {
