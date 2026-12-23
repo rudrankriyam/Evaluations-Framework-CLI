@@ -37,6 +37,12 @@ struct ExportCommand: ParsableCommand {
 
     @Flag(
         name: .long,
+        help: "Do not fail when the bundle contains no evaluation attachments."
+    )
+    var allowEmpty = false
+
+    @Flag(
+        name: .long,
         help: "Replace an existing output directory."
     )
     var force = false
@@ -61,6 +67,12 @@ struct ExportCommand: ParsableCommand {
             testID: testID,
             onlyFailures: onlyFailures
         )
+        if artifacts.files.isEmpty, !allowEmpty, !onlyFailures {
+            throw XCEvalCLIError.noExportedEvaluations(
+                resultBundle: input.path,
+                testID: testID
+            )
+        }
         try emitExport(
             artifacts,
             input: input,

@@ -45,11 +45,10 @@ public enum XcodeEvaluationExporter {
 
         let manifestURL = outputDirectory.appendingPathComponent("manifest.json")
         let manifest = try? JSONValue.decode(Data(contentsOf: manifestURL))
-        let files =
-            (try? EvaluationArtifactLoader.artifactFiles(
-                in: outputDirectory,
-                includingJSONLines: false
-            )) ?? []
+        let files = try EvaluationArtifactLoader.artifactFiles(
+            in: outputDirectory,
+            includingJSONLines: false
+        )
         return XcodeEvaluationExport(
             outputDirectory: outputDirectory,
             files: files,
