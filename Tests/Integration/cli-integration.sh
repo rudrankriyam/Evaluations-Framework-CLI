@@ -748,6 +748,17 @@ write("step-failure", {
     }],
 })
 
+write("cancelled", {
+    "schemaVersion": "xceval.pipeline/v1",
+    "name": "Cancelled pipeline",
+    "artifactsDirectory": "artifacts",
+    "resultsPath": "results",
+    "steps": [{
+        "name": "wait",
+        "command": ["/bin/sh", "-c", "echo $$ >stage.pid; exec sleep 60"],
+    }],
+})
+
 write("existing", {
     "schemaVersion": "xceval.pipeline/v1",
     "name": "Existing artifact pipeline",
@@ -802,6 +813,27 @@ assert_json "$LAST_STDOUT" \
     "failed stage pipeline report"
 test -f "$PIPELINE_ROOT/step-failure/artifacts/logs/01-explode.stderr.log"
 mark "failed stage logs"
+
+"$BIN" pipeline "$PIPELINE_ROOT/cancelled/xceval.pipeline.json" \
+    --output json >"$WORK/pipeline-cancelled.json" &
+PIPELINE_PID=$!
+STAGE_PID_FILE="$PIPELINE_ROOT/cancelled/stage.pid"
+for _ in $(seq 1 200); do
+    if [[ -s "$STAGE_PID_FILE" ]]; then break; fi
+    sleep 0.1
+done
+STAGE_PID="$(cat "$STAGE_PID_FILE")"
+kill -TERM "$PIPELINE_PID"
+expect_failure "cancelled pipeline fails" wait "$PIPELINE_PID"
+if kill -0 "$STAGE_PID" 2>/dev/null; then
+    kill -KILL "$STAGE_PID"
+    echo "Cancelled pipeline left its stage running" >&2
+    exit 1
+fi
+mark "cancelled pipeline stops its stage"
+assert_json "$WORK/pipeline-cancelled.json" \
+    'd["passed"] is False and "was cancelled" in d["errors"][0]' \
+    "cancelled pipeline report"
 
 expect_failure "pipeline unresolved variable" \
     "$BIN" pipeline "$PIPELINE_ROOT/existing/xceval.pipeline.json" \

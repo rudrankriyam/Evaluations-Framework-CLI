@@ -434,8 +434,13 @@ struct PipelineStepPayload: Encodable {
     let name: String
     let command: [String]
     let status: Int32
+    let terminationReason: ProcessTerminationReason
     let standardOutputPath: String
     let standardErrorPath: String
+
+    var failed: Bool {
+        status != 0 || terminationReason != .exited
+    }
 }
 
 struct PipelinePayload: Encodable {
