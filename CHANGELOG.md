@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- **`xceval gate` could print PASS when samples had thrown.** The framework
+  leaves samples that threw out of its averages. If 9 of 10 samples threw and
+  the last one passed, the mean was 1 and the gate passed. This affects anyone
+  who used `gate`, or `pipeline` with gates, on a run where the feature or an
+  evaluator threw. Such a gate now fails and reports how many threw, so a gate
+  that passed before can fail now, even for one sample in 200. To check an older
+  result, run `gate` on the saved file again. To accept these runs, pass
+  `--allow-run-errors` or set `"allowsRunErrors": true` in the pipeline manifest.
+- A gate on a result without sample rows now fails.
+- `gate` prints how many samples each gated value covers. `gate` and `pipeline`
+  warn when that is not all of them, and when the run did not find a metric or
+  an earlier result. A pipeline without gates warns about samples that threw.
+- Samples that threw now count as failures in `samples`, `select`, `evidence`,
+  and `compare`, and `validate` warns about them.
+
 ## 1.0.0
 
 - Use the selected Xcode for the Evaluations lab and test persistence with
