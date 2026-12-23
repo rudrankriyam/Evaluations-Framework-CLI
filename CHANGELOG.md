@@ -2,10 +2,17 @@
 
 ## Unreleased
 
+- `gate` fails on a damaged result, such as a row that is not a JSON object, as
+  `validate` and `pipeline` do.
+- Gate rules no longer treat `V1` and `V1.1` as one repeated metric when the file
+  has no operation data, and a delta rule names the baseline when its value is
+  not a number.
 - A failed `export` no longer leaves its output directory behind, so it can be
   repeated without `--force`.
-- Repeating `run --operation-id` from another shell no longer reports a conflict
-  when only `SHLVL`, `OLDPWD`, or `_` differ.
+- Repeating `run --operation-id` for a command after `--` from another terminal
+  window no longer reports a conflict because of variables that only describe the
+  terminal, such as `TERM_SESSION_ID`. Any other changed variable is still a
+  conflict, and the message says so.
 - Repeating a `run --operation-id` whose results could not be collected exits 2,
   like the first run.
 - `pipeline` waits 4 seconds instead of 2 before it kills a cancelled stage, so

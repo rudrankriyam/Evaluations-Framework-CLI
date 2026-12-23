@@ -493,39 +493,60 @@ struct RunCommand: AsyncParsableCommand {
         output: ResolvedOutputOptions
     ) throws -> RunOperationClaim? {
         guard let operationID else { return nil }
-        // Shells change these on their own, so they do not make another request.
-        let bookkeeping: Set = ["SHLVL", "OLDPWD", "_"]
+        // A declared target already compares only the variables it lists.
+        let ignored = targetID == nil ? Self.terminalVariables : []
         let digest = try requestDigest(
             invocation,
-            environment: invocation.environment.filter { !bookkeeping.contains($0.key) }
+            environment: invocation.environment.filter { !ignored.contains($0.key) }
         )
-        let receipt = OperationReceipt(
-            idempotencyKey: operationID,
-            operation: "run",
-            inputDigest: digest.description
+        // Receipts from 1.1.0 and earlier cover the whole environment.
+        let earlierDigest = try requestDigest(
+            invocation,
+            environment: invocation.environment
         )
         let store = OperationReceiptStore(directory: expandedURL(stateDirectory))
-        switch try store.claim(receipt) {
+        func claim(_ digest: ContentDigest) throws -> OperationReceiptClaim {
+            try store.claim(
+                OperationReceipt(
+                    idempotencyKey: operationID,
+                    operation: "run",
+                    inputDigest: digest.description
+                )
+            )
+        }
+        var result = try claim(digest)
+        if case .existing(let existing) = result,
+            existing.inputDigest == earlierDigest.description
+        {
+            result = try claim(earlierDigest)
+        }
+        switch result {
         case .claimed(let claimed, let lease):
             return .claimed(claimed, lease)
         case .existing(let existing):
-            // Receipts from 1.1.0 and earlier cover the whole environment.
-            let earlierDigest = try requestDigest(
-                invocation,
-                environment: invocation.environment
-            )
             guard
                 existing.operation == "run",
                 [digest, earlierDigest].map(\.description).contains(existing.inputDigest)
             else {
                 throw XCEvalCLIError.operationConflict(
-                    operationID: operationID
+                    operationID: operationID,
+                    comparesEnvironment: targetID == nil
                 )
             }
             _ = output
             return .existing(existing)
         }
     }
+
+    /// Variables that only describe the terminal or the shell in it.
+    ///
+    /// A variable belongs here only if it cannot change the result of a
+    /// producer. When in doubt, leave it out: a conflict is better than an old
+    /// result for a changed request.
+    private static let terminalVariables: Set = [
+        "_", "ITERM_SESSION_ID", "OLDPWD", "SHLVL", "SSH_CLIENT", "SSH_CONNECTION",
+        "SSH_TTY", "TERM_SESSION_ID", "WINDOWID"
+    ]
 
     private func requestDigest(
         _ invocation: ResolvedRunInvocation,

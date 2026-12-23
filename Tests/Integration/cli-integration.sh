@@ -226,6 +226,9 @@ for name, value in {
 }.items():
     variant = no_counts if value is ... else {**no_counts, "runErrors": value}
     (root / f"run-errors-{name}.xcevalresult").write_text(json.dumps(variant), encoding="utf-8")
+damaged = copy.deepcopy(base)
+damaged["results"].append("not an object")
+(root / "damaged.xcevalresult").write_text(json.dumps(damaged), encoding="utf-8")
 no_rows = copy.deepcopy(base)
 no_rows["results"] = []
 (root / "no-rows.xcevalresult").write_text(json.dumps(no_rows), encoding="utf-8")
@@ -564,6 +567,11 @@ for variant in missing null empty text low; do
         "$BIN" gate "$WORK/run-errors-$variant.xcevalresult" --rule "Mean of Accuracy>=0.9" --output text
     assert_contains "$LAST_STDOUT" "FAIL 2 sample(s) threw" "thrown rows with $variant counts"
 done
+expect_status 1 "gate fails on a row that is not an object" \
+    "$BIN" gate "$WORK/damaged.xcevalresult" --rule "Mean of Accuracy>=0" --output json
+assert_json "$LAST_STDOUT" \
+    'd["rules"][0]["passed"] is True and d["errors"] == ["1 result row(s) are not JSON objects."]' \
+    "gate names the damaged row"
 expect_status 1 "gate fails without sample rows" \
     "$BIN" gate "$WORK/no-rows.xcevalresult" --rule "Mean of Accuracy>=0" \
         --allow-run-errors --output text
@@ -1002,13 +1010,62 @@ fi
 mark "cancelled pipeline stops the child of a nested xceval"
 
 repeat_run() {
-    SHLVL="$1" "$BIN" run --results-path "$WORK/repeat" --operation-id repeat \
+    SHLVL="$1" TERM_SESSION_ID="window-$1" MODEL="$2" "$BIN" run --results-path "$WORK/repeat" --operation-id repeat \
         --state-directory "$WORK/repeat-state" --allow-empty --output json -- /usr/bin/true
 }
-repeat_run 2 >/dev/null
-repeat_run 7 >"$WORK/repeat.json"
+repeat_run 2 small >/dev/null
+repeat_run 7 small >"$WORK/repeat.json"
 assert_json "$WORK/repeat.json" 'd["replayed"] is True' \
-    "another shell level repeats the same operation"
+    "another terminal repeats the same operation"
+expect_status 2 "a changed model is another request" repeat_run 2 large
+assert_json "$LAST_STDOUT" \
+    'd["error"]["code"] == "operation_conflict" and "whole environment" in d["error"]["message"] and "large" not in d["error"]["message"]' \
+    "the conflict explains what is compared"
+
+earlier_run() {
+    env -i SHLVL=3 "$BIN" run --results-path /nonexistent/results --operation-id earlier \
+        --state-directory "$WORK/earlier-state" --allow-empty --output json -- /usr/bin/env
+}
+earlier_run >"$WORK/earlier-first.json"
+# Rewrites the receipt with the digest that 1.0.0 and 1.1.0 store.
+earlier_receipt() {
+    python3 - "$WORK/earlier-first.json" "$WORK/earlier-state" "$1" <<'PY'
+import hashlib, json, pathlib, sys
+
+def digest(value):
+    text = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return "sha256:" + hashlib.sha256(text.encode()).hexdigest()
+
+first = json.loads(pathlib.Path(sys.argv[1]).read_text())
+environment = dict(
+    line.split("=", 1) for line in first["process"]["standardOutput"].splitlines()
+)
+state = pathlib.Path(sys.argv[2])
+path = next(state.glob("*.json"))
+receipt = json.loads(path.read_text())
+receipt["inputDigest"] = digest({
+    "command": ["/usr/bin/env"],
+    "resultsPath": "/nonexistent/results",
+    "environmentDigest": digest(environment),
+    "includeExisting": False,
+    "allowEmpty": True,
+})
+if sys.argv[3] == "running":
+    receipt["state"] = "running"
+    del receipt["endedAt"], receipt["process"]
+    next(state.glob("*.claim")).unlink()
+path.write_text(json.dumps(receipt))
+PY
+}
+earlier_receipt finished
+earlier_run >"$WORK/earlier-repeat.json"
+assert_json "$WORK/earlier-repeat.json" 'd["replayed"] is True' \
+    "a receipt from an earlier version is recognised"
+earlier_receipt running
+earlier_run >"$WORK/earlier-recovered.json"
+assert_json "$WORK/earlier-recovered.json" \
+    'd["replayed"] is False and d["operationReceipt"]["attempt"] == 2' \
+    "an abandoned receipt from an earlier version is recovered"
 mkdir "$WORK/uncollected"
 for attempt in first repeated; do
     expect_status 2 "$attempt run with unreadable results" \

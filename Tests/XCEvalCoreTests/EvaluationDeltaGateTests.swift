@@ -154,3 +154,28 @@ func ambiguousNameIsNotSuggested() throws {
     }
     #expect(names == ["Mean of Accuracy.1"])
 }
+
+@Test("Numbered names without operation data stay separate metrics")
+func numberedNamesWithoutOperationStaySeparate() throws {
+    let artifact = try EvaluationArtifact(
+        data: Data(
+            #"{"results": [], "summary": [{"V1": {"value": 0.9}, "V1.1": {"value": 0.1}}]}"#.utf8
+        )
+    )
+    #expect(try EvaluationGateRule("V1==0.9").evaluate(in: artifact).passed)
+    #expect(try EvaluationGateRule("V1.1==0.1").evaluate(in: artifact).passed)
+}
+
+@Test("A delta rule names the baseline when its value is not a number")
+func deltaGateNamesNonNumericBaseline() throws {
+    let baseline = try EvaluationArtifact(
+        data: Data(#"{"results": [], "summary": [{"V1": {"value": null}}]}"#.utf8)
+    )
+    let candidate = try EvaluationArtifact(
+        data: Data(#"{"results": [], "summary": [{"V1": {"value": 0.9}}]}"#.utf8)
+    )
+    let error = #expect(throws: EvaluationGateError.self) {
+        try EvaluationDeltaGateRule("V1>=0").evaluate(baseline: baseline, candidate: candidate)
+    }
+    #expect(error?.localizedDescription.contains("'V1 (baseline)'") == true)
+}

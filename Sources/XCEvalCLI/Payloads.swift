@@ -256,6 +256,9 @@ struct GateFindings {
                 let message = "\(prefix)The artifact has no sample rows."
                 if isChecked { errors.append(message) } else { warnings.append(message) }
             }
+            let damage = artifact.validate().issues.filter { $0.severity == .error }
+                .map { prefix + $0.message }
+            if isChecked { errors += damage } else { warnings += damage }
             if let runErrors = artifact.runErrorSummary {
                 if isChecked, !allowsRunErrors {
                     errors.append("\(prefix)\(runErrors) \(acceptance)")

@@ -961,7 +961,9 @@ extension EvaluationArtifact {
         of metric: EvaluationSummaryMetric,
         in summaries: [EvaluationSummaryMetric]
     ) -> String {
-        guard let suffix = metric.name.firstRange(of: /\.[0-9]+$/) else {
+        guard metric.sourceMetric != nil,
+            let suffix = metric.name.firstRange(of: /\.[0-9]+$/)
+        else {
             return metric.name
         }
         let label = String(metric.name[..<suffix.lowerBound])

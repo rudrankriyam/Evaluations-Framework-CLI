@@ -41,7 +41,7 @@ func exitCode(forFailure error: Error) -> ExitCode {
 
 enum XCEvalCLIError: LocalizedError {
     case manifestNotFound(path: String)
-    case operationConflict(operationID: String)
+    case operationConflict(operationID: String, comparesEnvironment: Bool)
     case operationEvidenceUnavailable(
         operationID: String,
         component: String
@@ -52,9 +52,14 @@ enum XCEvalCLIError: LocalizedError {
         switch self {
         case .manifestNotFound(let path):
             "The target manifest does not exist: \(path)"
-        case .operationConflict(let operationID):
+        case .operationConflict(let operationID, let comparesEnvironment):
             "Operation ID '\(operationID)' is already bound to a different "
                 + "run request."
+                + (comparesEnvironment
+                    ? " A command after '--' compares the whole environment, so a "
+                        + "changed variable makes another request. A declared target "
+                        + "compares only the variables it lists."
+                    : "")
         case .operationEvidenceUnavailable(let operationID, let component):
             "Operation '\(operationID)' cannot reconstruct its run response "
                 + "because \(component) is unavailable."
@@ -111,7 +116,7 @@ private func classifyMachineError(
                 false,
                 ["path": .string(path)]
             )
-        case .operationConflict(let operationID):
+        case .operationConflict(let operationID, _):
             return (
                 "operation_conflict",
                 false,
