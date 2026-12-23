@@ -1,12 +1,12 @@
 import ArgumentParser
+import Darwin
 import Foundation
 import XCEvalCore
 
 /// Exports into a directory of its own and moves that to `destination`.
 ///
 /// Another export can use the same destination, so a failure removes only what
-/// this one wrote. Existing output is moved aside first, so that it can be put
-/// back.
+/// this one wrote. Existing output stays until the new export is complete.
 func exportEvaluations(
     from xcresult: URL,
     to destination: URL,
@@ -41,39 +41,45 @@ func exportEvaluations(
         )
     }
 
-    let hasPrevious = replacesExisting && destinationExists()
-    if hasPrevious {
-        try fileManager.moveItem(at: destination, to: previous)
-    }
-    let artifacts: XcodeEvaluationExport
-    do {
-        artifacts = try staged.moved(to: destination)
-    } catch {
-        if hasPrevious {
-            do {
-                try fileManager.moveItem(at: previous, to: destination)
-            } catch {
-                throw UnusableInputError(
-                    "The new export could not be moved to \(destination.path). "
-                        + "The old one is in \(previous.path)."
-                )
-            }
-        }
-        guard !destinationExists() || hasPrevious else {
-            throw UnusableInputError(existingOutputMessage)
-        }
-        throw error
-    }
-    if hasPrevious {
+    func discardPrevious(at url: URL) {
         do {
-            try fileManager.removeItem(at: previous)
+            try fileManager.removeItem(at: url)
         } catch {
             FileHandle.standardError.write(
-                Data("The old export could not be deleted: \(previous.path)\n".utf8)
+                Data("The old export could not be deleted: \(url.path)\n".utf8)
             )
         }
     }
-    return artifacts
+    guard replacesExisting, destinationExists() else {
+        do {
+            return try staged.moved(to: destination)
+        } catch {
+            guard destinationExists() else { throw error }
+            throw UnusableInputError("The new export was discarded. " + existingOutputMessage)
+        }
+    }
+    // A swap leaves no moment without an export at the destination.
+    if renamex_np(staging.path, destination.path, UInt32(RENAME_SWAP)) == 0 {
+        discardPrevious(at: staging)
+        return try staged.relocated(to: destination)
+    }
+    // Not every file system can swap.
+    try fileManager.moveItem(at: destination, to: previous)
+    do {
+        let artifacts = try staged.moved(to: destination)
+        discardPrevious(at: previous)
+        return artifacts
+    } catch {
+        var message =
+            "The new export was discarded, because it could not be moved to "
+            + "\(destination.path): \(error.localizedDescription)"
+        do {
+            try fileManager.moveItem(at: previous, to: destination)
+        } catch {
+            message += " The old one is in \(previous.path)."
+        }
+        throw UnusableInputError(message)
+    }
 }
 
 private let existingOutputMessage =

@@ -1251,7 +1251,7 @@ chmod 555 "$WORK/locked/inside"
 STUB_EVALUATION="$BASE" "$BIN" export "$WORK/empty.xcresult" --xcode "$STUB_XCODE" \
     --output-path "$WORK/locked" --force --output json \
     >/dev/null 2>"$WORK/export-locked.stderr"
-chmod -R u+w "$WORK"/.locked.*.old
+chmod -R u+w "$WORK"/.locked.*
 test -f "$WORK/locked/baseline.xcevalresult" -a ! -e "$WORK/locked/inside"
 assert_contains "$WORK/export-locked.stderr" "could not be deleted" \
     "a forced export succeeds beside an old file that cannot be deleted"

@@ -504,7 +504,10 @@ struct RunCommand: AsyncParsableCommand {
         // Receipts from 1.1.0 and earlier cover the whole environment, and the
         // results path as it was spelled at that moment.
         let resultsPath = invocation.outputs[0].url.path
-        let earlierDigests = try [resultsPath, "/private" + stablePath(resultsPath)].map {
+        let shortPath = stablePath(resultsPath)
+        let hasAlias = ["/tmp/", "/var/", "/etc/"].contains { shortPath.hasPrefix($0) }
+        let earlierPaths = hasAlias ? [shortPath, "/private" + shortPath] : [resultsPath]
+        let earlierDigests = try earlierPaths.map {
             try requestDigest(
                 invocation,
                 environment: invocation.environment,

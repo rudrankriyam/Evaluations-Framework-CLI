@@ -9,7 +9,12 @@ public struct XcodeEvaluationExport: Sendable {
     /// Moves the export to a path where nothing exists yet.
     package func moved(to destination: URL) throws -> XcodeEvaluationExport {
         try FileManager.default.moveItem(at: outputDirectory, to: destination)
-        return XcodeEvaluationExport(
+        return try relocated(to: destination)
+    }
+
+    /// Describes the same export after its directory has moved.
+    package func relocated(to destination: URL) throws -> XcodeEvaluationExport {
+        XcodeEvaluationExport(
             outputDirectory: destination,
             files: try EvaluationArtifactLoader.artifactFiles(
                 in: destination,
