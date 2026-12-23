@@ -506,7 +506,8 @@ authoring assistance, orchestration, and generic evidence:
    `xceval/v1` run envelope and mark `replayed: true`; live observers see a
    `running` nested receipt and no process outcome until execution completes.
 3. `xceval test` launches `xcodebuild`, preserves its `.xcresult`, and exports
-   evaluation attachments even when tests fail.
+   evaluation attachments even when tests fail. `test` and `export` fail when
+   there are none, unless `--allow-empty` or `--only-failures` is passed.
 4. `xceval` validates, inspects, selects, profiles, compares, converts, and
    gates those artifacts without opening Xcode.
 5. `xceval datasets` turns reviewed failures into reproducible regression data.

@@ -779,6 +779,12 @@ struct TestCommand: ParsableCommand {
 
     @Flag(
         name: .long,
+        help: "Do not fail when the tests attach no evaluations."
+    )
+    var allowEmpty = false
+
+    @Flag(
+        name: .long,
         help: "Replace existing result and export paths."
     )
     var force = false
@@ -887,6 +893,15 @@ struct TestCommand: ParsableCommand {
                 testID: testID,
                 onlyFailures: onlyFailures
             )
+            guard !result.files.isEmpty || allowEmpty || onlyFailures else {
+                return TestExportOutcome(
+                    result: result,
+                    error: XCEvalCLIError.noExportedEvaluations(
+                        resultBundle: locations.resultBundle.path,
+                        testID: testID
+                    ).localizedDescription
+                )
+            }
             return TestExportOutcome(result: result, error: nil)
         } catch {
             return TestExportOutcome(
