@@ -1,28 +1,49 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
+
+### Exit codes and gates that now fail
+
+A CI job that was green with 1.0.0 can turn red with this version.
+
+| What | 1.0.0 | 1.1.0 | What to do |
+|---|---|---|---|
+| Gate on a run where samples or evaluators threw | 0 | 1 | Fix the run, or accept it with `--allow-run-errors` (`"allowsRunErrors": true` in a pipeline manifest) |
+| Gate on a result with a summary but no sample rows | 0 | 1 | Check why the run saved no samples |
+| `Mean of Accuracy` when only groups have that value | 0, first group | 2 | Name the group: `Holdout/Mean of Accuracy>=0.9` |
+| `export` or `test` finds no evaluations | 0 | 2 | Pass `--allow-empty` if that is expected |
+| Missing or unreadable input, unknown metric | 1 | 2 | Update scripts that compare the exit status |
+| Invalid rule or option | 1, or 64 | 64 | Same |
+| Input resolves to several artifacts | 1, or 64 as text | 2 | Same |
+| Failed pipeline stage | status of the stage | 2 | Read the status in the report |
+| Repeated failed `run --operation-id` | 1 | status of the producer, or 2 | Same as the first run |
+
+### Changes
 
 - **`xceval gate` could print PASS when samples had thrown.** The framework
   leaves samples that threw out of its averages. If 9 of 10 samples threw and
   the last one passed, the mean was 1 and the gate passed. This affects anyone
   who used `gate`, or `pipeline` with gates, on a run where the feature or an
-  evaluator threw. Such a gate now fails and reports how many threw, so a gate
-  that passed before can fail now, even for one sample in 200. To check an older
-  result, run `gate` on the saved file again. To accept these runs, pass
-  `--allow-run-errors` or set `"allowsRunErrors": true` in the pipeline manifest.
-- A gate on a result without sample rows now fails.
+  evaluator threw. Such a gate now fails and reports how many threw, even for
+  one sample in 200. To check an older result, run `gate` on the saved file
+  again.
 - `gate` prints how many samples each gated value covers. `gate` and `pipeline`
   warn when that is not all of them, and when the run did not find a metric or
   an earlier result. A pipeline without gates warns about samples that threw.
 - Samples that threw now count as failures in `samples`, `select`, `evidence`,
   and `compare`, and `validate` warns about them.
-- **Behavior change:** exit status 1 now means that a check ran and failed, 2
-  that the command could not run, and 64 that the arguments were wrong. JSON
-  output used to exit 1 for all three. Text output changes too: a missing file
-  goes from 1 to 2, an invalid rule from 1 to 64, and an input that resolves to
-  several artifacts from 64 to 2. A failed pipeline stage exits 2; its own
-  status stays in the report. Repeating a failed `run --operation-id` returns
-  the status of the producer instead of 1.
+- `export` and `test` fail when the result bundle has no evaluations. With
+  `--only-failures` they still exit 0 when nothing was found.
+- Cancelling `pipeline` or `test` now stops the processes they started.
+  Cancelling `run`, or reaching its timeout, now also stops processes started
+  by the producer.
+- Gate rules can name a group. A delta rule is an error when its name means
+  different groups in the two files.
+- Exit status 1 means that a check ran and failed, 2 that the command could not
+  run, and 64 that the arguments were wrong. `run` and `test` still return the
+  status of the command they wrap.
+- CI and releases run the Evaluations lab with Xcode 27.2 and fail if it is
+  skipped.
 
 ## 1.0.0
 

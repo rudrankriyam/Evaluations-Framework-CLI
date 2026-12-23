@@ -15,7 +15,7 @@ struct XCEvalRootCommand: AsyncParsableCommand {
             emits stable machine-readable output for scripts, CI, and developer \
             tools.
             """,
-        version: "1.0.0",
+        version: "1.1.0",
         subcommands: [
             InitCommand.self,
             PlanCommand.self,
