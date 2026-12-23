@@ -18,26 +18,14 @@ public struct EvaluationDeltaGateRule: Codable, Equatable, Sendable {
         baseline: EvaluationArtifact,
         candidate: EvaluationArtifact
     ) throws -> EvaluationDeltaGateResult {
-        let comparisons = baseline.comparisons(with: candidate)
-        let exact = comparisons.filter { $0.name == metric }
-        let source = comparisons.filter { $0.sourceMetric == metric }
-        let matches = exact.isEmpty ? source : exact
-        guard !matches.isEmpty else {
-            throw EvaluationGateError.metricNotFound(metric)
-        }
-        guard matches.count == 1 else {
-            throw EvaluationGateError.ambiguousMetric(
-                metric,
-                matches.map(\.name)
-            )
-        }
+        let match = try candidate.gateMetrics(named: metric, baseline: baseline)
         guard
-            let baselineValue = matches[0].baseline,
-            let candidateValue = matches[0].candidate,
-            let delta = matches[0].delta
+            let baselineValue = match.baseline.value,
+            let candidateValue = match.candidate.value
         else {
-            throw EvaluationGateError.nonNumericMetric(matches[0].name)
+            throw EvaluationGateError.nonNumericMetric(match.candidate.name)
         }
+        let delta = candidateValue - baselineValue
 
         let passed: Bool
         switch comparison {
@@ -56,7 +44,7 @@ public struct EvaluationDeltaGateRule: Codable, Equatable, Sendable {
         }
         return EvaluationDeltaGateResult(
             expression: expression,
-            resolvedMetric: matches[0].name,
+            resolvedMetric: match.candidate.name,
             baseline: baselineValue,
             candidate: candidateValue,
             delta: delta,

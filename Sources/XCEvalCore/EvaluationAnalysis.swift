@@ -808,20 +808,9 @@ public struct EvaluationGateRule: Codable, Equatable, Sendable {
     public func evaluate(
         in artifact: EvaluationArtifact
     ) throws -> EvaluationGateResult {
-        let exact = artifact.summaries.filter { $0.name == metric }
-        let source = artifact.summaries.filter { $0.sourceMetric == metric }
-        let matches = exact.isEmpty ? source : exact
-        guard !matches.isEmpty else {
-            throw EvaluationGateError.metricNotFound(metric)
-        }
-        guard matches.count == 1 else {
-            throw EvaluationGateError.ambiguousMetric(
-                metric,
-                matches.map(\.name)
-            )
-        }
-        guard let actual = matches[0].value else {
-            throw EvaluationGateError.nonNumericMetric(matches[0].name)
+        let match = try artifact.gateMetric(named: metric)
+        guard let actual = match.value else {
+            throw EvaluationGateError.nonNumericMetric(match.name)
         }
         let passed: Bool
         switch comparison {
@@ -840,7 +829,7 @@ public struct EvaluationGateRule: Codable, Equatable, Sendable {
         }
         return EvaluationGateResult(
             expression: expression,
-            resolvedMetric: matches[0].name,
+            resolvedMetric: match.name,
             actual: actual,
             expected: expected,
             comparison: comparison,
@@ -856,6 +845,133 @@ public struct EvaluationGateResult: Codable, Equatable, Sendable {
     public let expected: Double
     public let comparison: EvaluationGateRule.Comparison
     public let passed: Bool
+}
+
+extension EvaluationSummaryMetric {
+    fileprivate func isSameAggregate(as other: Self) -> Bool {
+        group == other.group
+            && sourceMetric == other.sourceMetric
+            && operationType == other.operationType
+    }
+}
+
+private struct GateCandidate {
+    let metric: EvaluationSummaryMetric
+    /// The aggregate's name without the suffix that keeps saved names unique.
+    let label: String
+
+    var qualifiedLabel: String {
+        metric.group.map { "\($0)/\(label)" } ?? label
+    }
+
+    var qualifiedSource: String? {
+        guard let group = metric.group, let source = metric.sourceMetric else {
+            return nil
+        }
+        return "\(group)/\(source)"
+    }
+}
+
+extension EvaluationArtifact {
+    /// Finds the one aggregate that a gate rule names.
+    ///
+    /// Groups can repeat an aggregate. The framework then saves the first as
+    /// "Mean of Accuracy" and the next as "Mean of Accuracy.1", so a plain name
+    /// is accepted only when it cannot mean another group's value.
+    func gateMetric(named requested: String) throws -> EvaluationSummaryMetric {
+        let candidates = gateCandidates
+        let matches = gateMatches(named: requested, in: candidates)
+        guard let match = matches.first else {
+            throw EvaluationGateError.metricNotFound(requested)
+        }
+        guard matches.count == 1 else {
+            throw EvaluationGateError.ambiguousMetric(
+                requested,
+                gateNames(for: matches, in: candidates)
+            )
+        }
+        return match.metric
+    }
+
+    /// Finds the same aggregate in the baseline and in this candidate.
+    ///
+    /// Each file numbers its repeated names on its own, so "Mean of Accuracy.1"
+    /// can be another group in each of them.
+    func gateMetrics(
+        named requested: String,
+        baseline: EvaluationArtifact
+    ) throws -> (baseline: EvaluationSummaryMetric, candidate: EvaluationSummaryMetric) {
+        let ours = try gateMetric(named: requested)
+        let theirs = try baseline.gateMetric(named: requested)
+        guard ours.isSameAggregate(as: theirs) else {
+            let candidates = gateCandidates
+            let baselineCandidates = baseline.gateCandidates
+            let matches = candidates.filter {
+                $0.metric.isSameAggregate(as: ours) || $0.metric.isSameAggregate(as: theirs)
+            }
+            throw EvaluationGateError.ambiguousMetric(
+                requested,
+                gateNames(for: matches, in: candidates).filter { name in
+                    let ours = gateMatches(named: name, in: candidates)
+                    let theirs = baseline.gateMatches(named: name, in: baselineCandidates)
+                    return theirs.count == 1
+                        && theirs[0].metric.isSameAggregate(as: ours[0].metric)
+                }
+            )
+        }
+        return (theirs, ours)
+    }
+
+    private var gateCandidates: [GateCandidate] {
+        let summaries = summaries
+        return summaries.map { metric in
+            GateCandidate(metric: metric, label: label(of: metric, in: summaries))
+        }
+    }
+
+    private func gateMatches(
+        named requested: String,
+        in candidates: [GateCandidate]
+    ) -> [GateCandidate] {
+        let labelled = candidates.filter { $0.label == requested }
+        let ungrouped = labelled.filter { $0.metric.group == nil }
+        return [
+            candidates.filter { $0.metric.name == requested && $0.label != requested },
+            ungrouped.count == 1 ? ungrouped : labelled,
+            candidates.filter { $0.qualifiedLabel == requested },
+            candidates.filter { $0.metric.sourceMetric == requested },
+            candidates.filter { $0.qualifiedSource == requested }
+        ].first { !$0.isEmpty } ?? []
+    }
+
+    /// Names that a rule can use to select each match on its own.
+    private func gateNames(
+        for matches: [GateCandidate],
+        in candidates: [GateCandidate]
+    ) -> [String] {
+        matches.compactMap { match in
+            [match.qualifiedLabel, match.metric.name].first { name in
+                let found = gateMatches(named: name, in: candidates)
+                return found.count == 1 && found[0].metric == match.metric
+            }
+        }
+    }
+
+    private func label(
+        of metric: EvaluationSummaryMetric,
+        in summaries: [EvaluationSummaryMetric]
+    ) -> String {
+        guard let suffix = metric.name.firstRange(of: /\.[0-9]+$/) else {
+            return metric.name
+        }
+        let label = String(metric.name[..<suffix.lowerBound])
+        let repeats = summaries.contains {
+            $0.name == label
+                && $0.sourceMetric == metric.sourceMetric
+                && $0.operationType == metric.operationType
+        }
+        return repeats ? label : metric.name
+    }
 }
 
 public enum EvaluationGateError: LocalizedError {
@@ -874,10 +990,17 @@ public enum EvaluationGateError: LocalizedError {
         case .metricNotFound(let metric):
             "No aggregate metric matches '\(metric)'."
         case .ambiguousMetric(let metric, let matches):
-            """
-            Metric '\(metric)' is ambiguous. Use one of: \
-            \(matches.joined(separator: ", ")).
-            """
+            if matches.isEmpty {
+                """
+                Metric '\(metric)' does not identify one aggregate. Give each \
+                aggregate a different name or group.
+                """
+            } else {
+                """
+                Metric '\(metric)' is ambiguous. Use one of: \
+                \(matches.map { "'\($0)'" }.joined(separator: ", ")).
+                """
+            }
         case .nonNumericMetric(let metric):
             "Aggregate metric '\(metric)' does not have a numeric value."
         }
