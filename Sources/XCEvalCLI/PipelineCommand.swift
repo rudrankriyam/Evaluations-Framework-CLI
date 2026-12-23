@@ -64,8 +64,11 @@ struct PipelineCommand: ParsableCommand {
         try prepareArtifactsDirectory(context)
         let before = artifactSnapshot(at: context.resultsPath)
         let steps = try runSteps(context)
-        if let failed = steps.first(where: { $0.status != 0 }) {
-            let error = "Step '\(failed.name)' exited with status \(failed.status)."
+        if let failed = steps.first(where: \.failed) {
+            let error =
+                failed.terminationReason == .cancelled
+                ? "Step '\(failed.name)' was cancelled."
+                : "Step '\(failed.name)' exited with status \(failed.status)."
             let payload = PipelinePayload(
                 name: context.name,
                 manifestPath: manifestURL.path,
@@ -84,7 +87,7 @@ struct PipelineCommand: ParsableCommand {
             )
             try writePipelinePayload(payload, context: context)
             try emit(payload, output: output)
-            throw ExitCode(failed.status)
+            throw failed.status == 0 ? ExitCode.failure : ExitCode(failed.status)
         }
 
         let artifacts = try producedArtifacts(
@@ -202,7 +205,8 @@ struct PipelineCommand: ParsableCommand {
                 executable: URL(fileURLWithPath: "/usr/bin/env"),
                 arguments: step.command,
                 currentDirectory: context.workingDirectory,
-                environment: environment
+                environment: environment,
+                options: ProcessExecutionOptions(handlesInterruptSignals: true)
             )
             let prefix =
                 String(format: "%02d", index + 1)
@@ -219,11 +223,12 @@ struct PipelineCommand: ParsableCommand {
                     name: step.name,
                     command: step.command,
                     status: result.status,
+                    terminationReason: result.terminationReason,
                     standardOutputPath: stdout.path,
                     standardErrorPath: stderr.path
                 )
             )
-            if result.status != 0 {
+            if payloads[index].failed {
                 break
             }
         }
