@@ -13,7 +13,10 @@ concurrency:
 
 jobs:
   build-and-test:
-    runs-on: macos-26
+    runs-on: xcode-27
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      XCEVAL_VERIFY_AUTHORING_RECIPES: "1"
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
@@ -39,8 +42,13 @@ jobs:
           Tests/Integration/cli-integration.sh .build/debug/xceval
           Tests/Integration/agent-loop-integration.sh .build/debug/xceval
 
-      - name: Verify Xcode 27 Evaluations lab when available
-        run: Tests/Fixtures/EvaluationsLab/Scripts/verify-harness.sh
+      - name: Verify Xcode 27 Evaluations lab
+        env:
+          EVALUATIONS_LAB_REQUIRE_TOOLCHAIN: "1"
+        run: |
+          TUIST_BINARY="$(Tests/Fixtures/EvaluationsLab/Scripts/install-tuist.sh "$RUNNER_TEMP/tuist")"
+          export TUIST_BINARY
+          Tests/Fixtures/EvaluationsLab/Scripts/verify-harness.sh
 
       - name: Build universal release binary
         run: |
