@@ -226,6 +226,9 @@ for name, value in {
 }.items():
     variant = no_counts if value is ... else {**no_counts, "runErrors": value}
     (root / f"run-errors-{name}.xcevalresult").write_text(json.dumps(variant), encoding="utf-8")
+damaged = copy.deepcopy(base)
+damaged["results"].append("not an object")
+(root / "damaged.xcevalresult").write_text(json.dumps(damaged), encoding="utf-8")
 no_rows = copy.deepcopy(base)
 no_rows["results"] = []
 (root / "no-rows.xcevalresult").write_text(json.dumps(no_rows), encoding="utf-8")
@@ -564,6 +567,11 @@ for variant in missing null empty text low; do
         "$BIN" gate "$WORK/run-errors-$variant.xcevalresult" --rule "Mean of Accuracy>=0.9" --output text
     assert_contains "$LAST_STDOUT" "FAIL 2 sample(s) threw" "thrown rows with $variant counts"
 done
+expect_status 1 "gate fails on a row that is not an object" \
+    "$BIN" gate "$WORK/damaged.xcevalresult" --rule "Mean of Accuracy>=0" --output json
+assert_json "$LAST_STDOUT" \
+    'd["rules"][0]["passed"] is True and d["errors"] == ["1 result row(s) are not JSON objects."]' \
+    "gate names the damaged row"
 expect_status 1 "gate fails without sample rows" \
     "$BIN" gate "$WORK/no-rows.xcevalresult" --rule "Mean of Accuracy>=0" \
         --allow-run-errors --output text
@@ -865,6 +873,34 @@ write("cancelled", {
     }],
 })
 
+write("nested", {
+    "schemaVersion": "xceval.pipeline/v1",
+    "name": "Nested pipeline",
+    "artifactsDirectory": "artifacts",
+    "resultsPath": "results",
+    "steps": [{
+        "name": "nested",
+        "command": [
+            "${XCEVAL}", "run", "--results-path", "inner", "--",
+            "/bin/sh", "-c", "trap '' TERM; echo $$ >child.pid; while :; do sleep 0.1; done",
+        ],
+    }],
+})
+
+write("nested-pipeline", {
+    "schemaVersion": "xceval.pipeline/v1",
+    "name": "Pipeline in a pipeline",
+    "artifactsDirectory": "artifacts",
+    "resultsPath": "results",
+    "steps": [{
+        "name": "outer",
+        "command": [
+            "${XCEVAL}", "pipeline", "../nested/xceval.pipeline.json",
+            "--set", "XCEVAL=${XCEVAL}", "--output", "json",
+        ],
+    }],
+})
+
 write("existing", {
     "schemaVersion": "xceval.pipeline/v1",
     "name": "Existing artifact pipeline",
@@ -969,6 +1005,93 @@ assert_json "$WORK/pipeline-cancelled.json" \
     'd["passed"] is False and "was cancelled" in d["errors"][0]' \
     "cancelled pipeline report"
 
+CHILD_PID_FILE="$PIPELINE_ROOT/nested/child.pid"
+for name in nested nested-pipeline; do
+    rm -rf "$CHILD_PID_FILE" "$PIPELINE_ROOT/nested/artifacts"
+    "$BIN" pipeline "$PIPELINE_ROOT/$name/xceval.pipeline.json" --set "XCEVAL=$BIN" \
+        --output json >"$WORK/pipeline-$name.json" &
+    PIPELINE_PID=$!
+    for _ in $(seq 1 200); do
+        if [[ -s "$CHILD_PID_FILE" ]]; then break; fi
+        sleep 0.1
+    done
+    CHILD_PID="$(cat "$CHILD_PID_FILE")"
+    kill -TERM "$PIPELINE_PID"
+    expect_status 2 "cancelled $name fails" wait "$PIPELINE_PID"
+    if kill -0 "$CHILD_PID" 2>/dev/null; then
+        kill -KILL "$CHILD_PID"
+        echo "Cancelled $name left the innermost child running" >&2
+        exit 1
+    fi
+    mark "cancelled $name stops the innermost child"
+done
+
+repeat_run() {
+    SHLVL="$1" TERM_SESSION_ID="window-$1" MODEL="$2" "$BIN" run --results-path "$WORK/repeat" --operation-id repeat \
+        --state-directory "$WORK/repeat-state" --allow-empty --output json -- /usr/bin/true
+}
+repeat_run 2 small >/dev/null
+repeat_run 7 small >"$WORK/repeat.json"
+assert_json "$WORK/repeat.json" 'd["replayed"] is True' \
+    "another terminal repeats the same operation"
+expect_status 2 "a changed model is another request" repeat_run 2 large
+assert_json "$LAST_STDOUT" \
+    'd["error"]["code"] == "operation_conflict" and "describe the terminal" in d["error"]["message"] and "large" not in d["error"]["message"]' \
+    "the conflict explains what is compared"
+
+earlier_run() {
+    env -i SHLVL=3 "$BIN" run --results-path /nonexistent/results --operation-id earlier \
+        --state-directory "$WORK/earlier-state" --allow-empty --output json -- /usr/bin/env
+}
+earlier_run >"$WORK/earlier-first.json"
+# Rewrites the receipt with the digest that 1.0.0 and 1.1.0 store.
+earlier_receipt() {
+    python3 - "$WORK/earlier-first.json" "$WORK/earlier-state" "$1" <<'PY'
+import hashlib, json, pathlib, sys
+
+def digest(value):
+    text = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return "sha256:" + hashlib.sha256(text.encode()).hexdigest()
+
+first = json.loads(pathlib.Path(sys.argv[1]).read_text())
+environment = dict(
+    line.split("=", 1) for line in first["process"]["standardOutput"].splitlines()
+)
+del environment["XCEVAL_PARENT_GRACE_PERIOD"]
+state = pathlib.Path(sys.argv[2])
+path = next(state.glob("*.json"))
+receipt = json.loads(path.read_text())
+receipt["inputDigest"] = digest({
+    "command": ["/usr/bin/env"],
+    "resultsPath": "/nonexistent/results",
+    "environmentDigest": digest(environment),
+    "includeExisting": False,
+    "allowEmpty": True,
+})
+if sys.argv[3] == "running":
+    receipt["state"] = "running"
+    del receipt["endedAt"], receipt["process"]
+    next(state.glob("*.claim")).unlink()
+path.write_text(json.dumps(receipt))
+PY
+}
+earlier_receipt finished
+earlier_run >"$WORK/earlier-repeat.json"
+assert_json "$WORK/earlier-repeat.json" 'd["replayed"] is True' \
+    "a receipt from an earlier version is recognised"
+earlier_receipt running
+earlier_run >"$WORK/earlier-recovered.json"
+assert_json "$WORK/earlier-recovered.json" \
+    'd["replayed"] is False and d["operationReceipt"]["attempt"] == 2' \
+    "an abandoned receipt from an earlier version is recovered"
+mkdir "$WORK/uncollected"
+for attempt in first repeated; do
+    expect_status 2 "$attempt run with unreadable results" \
+        "$BIN" run --results-path "$WORK/uncollected" --operation-id uncollected \
+            --state-directory "$WORK/repeat-state" --output json \
+            -- /bin/sh -c "echo broken >'$WORK/uncollected/a.xcevalresult'; exit 7"
+done
+
 expect_failure "pipeline unresolved variable" \
     "$BIN" pipeline "$PIPELINE_ROOT/existing/xceval.pipeline.json" \
         --include-existing \
@@ -1035,6 +1158,10 @@ while [ $# -gt 0 ]; do
     shift
 done
 mkdir -p "$output"
+if [ -n "${STUB_BARRIER:-}" ]; then
+    touch "$STUB_BARRIER.waiting"
+    while [ ! -e "$STUB_BARRIER.open" ]; do sleep 0.1; done
+fi
 echo '[]' >"$output/manifest.json"
 if [ -n "${STUB_EVALUATION:-}" ]; then cp "$STUB_EVALUATION" "$output/"; fi
 SH
@@ -1047,8 +1174,61 @@ expect_failure "export without evaluations fails" \
 assert_json "$LAST_STDOUT" \
     'd["error"]["code"] == "artifact_not_found" and "empty.xcresult" in d["error"]["message"] and "Missing/test" in d["error"]["message"]' \
     "empty export names the bundle and test"
+STUB_BARRIER="$WORK/barrier" "$BIN" export "$WORK/empty.xcresult" --xcode "$STUB_XCODE" \
+    --output-path "$WORK/shared" --output json >/dev/null 2>&1 &
+EXPORT_PID=$!
+for _ in $(seq 1 200); do
+    if [[ -e "$WORK/barrier.waiting" ]]; then break; fi
+    sleep 0.1
+done
+STUB_EVALUATION="$BASE" "$BIN" export "$WORK/empty.xcresult" --xcode "$STUB_XCODE" \
+    --output-path "$WORK/shared" --output json >"$WORK/export-shared.json"
+touch "$WORK/barrier.open"
+expect_status 2 "a failing export beside another one" wait "$EXPORT_PID"
+assert_json "$WORK/export-shared.json" \
+    'len(d["exportedFiles"]) == 1 and d["exportedFiles"][0].endswith("/shared/baseline.xcevalresult")' \
+    "an export reports files in the requested directory"
+test -f "$WORK/shared/baseline.xcevalresult"
+mark "a failing export keeps the output of another one"
+STUB_BARRIER="$WORK/cancel" "$BIN" export "$WORK/empty.xcresult" --xcode "$STUB_XCODE" \
+    --output-path "$WORK/cancelled" --output json >"$WORK/export-cancelled.json" 2>/dev/null &
+EXPORT_PID=$!
+for _ in $(seq 1 200); do
+    if [[ -e "$WORK/cancel.waiting" ]]; then break; fi
+    sleep 0.1
+done
+kill -TERM "$EXPORT_PID"
+expect_status 2 "a cancelled export" wait "$EXPORT_PID"
+assert_json "$WORK/export-cancelled.json" '"was cancelled" in d["error"]["message"]' \
+    "a cancelled export says so"
+test ! -e "$WORK/cancelled"
+ln -s "$WORK/nowhere" "$WORK/dangling"
+STUB_EVALUATION="$BASE" expect_status 2 "export does not replace a dangling link" \
+    "$BIN" export "$WORK/empty.xcresult" --xcode "$STUB_XCODE" \
+        --output-path "$WORK/dangling" --output json
+test -L "$WORK/dangling"
+if [[ -n "$(find "$WORK" -maxdepth 1 -name '.*.*-*-*-*-*')" ]]; then
+    echo "Export left a temporary directory behind" >&2
+    exit 1
+fi
+mark "export removes its temporary directory"
+expect_status 2 "a failed forced export" \
+    "$BIN" export "$WORK/empty.xcresult" --xcode "$STUB_XCODE" \
+        --output-path "$WORK/shared" --force --output json
+test -f "$WORK/shared/baseline.xcevalresult"
+mark "a failed forced export keeps the old output"
+ln -s "$WORK/shared" "$WORK/linked"
 "$BIN" export "$WORK/empty.xcresult" --xcode "$STUB_XCODE" \
-    --allow-empty --force --output json >"$WORK/export-empty.json"
+    --output-path "$WORK/linked" --allow-empty --force --output json >/dev/null
+test ! -L "$WORK/linked"
+test -f "$WORK/shared/baseline.xcevalresult"
+mark "a forced export replaces a link and keeps its target"
+"$BIN" export "$WORK/empty.xcresult" --xcode "$STUB_XCODE" \
+    --output-path "$WORK/dangling" --allow-empty --force --output json >/dev/null
+test -d "$WORK/dangling" -a ! -L "$WORK/dangling"
+mark "a forced export replaces a dangling link"
+"$BIN" export "$WORK/empty.xcresult" --xcode "$STUB_XCODE" \
+    --allow-empty --output json >"$WORK/export-empty.json"
 assert_json "$WORK/export-empty.json" 'd["exportedFiles"] == []' \
     "export allows an explicit empty result"
 "$BIN" export "$WORK/empty.xcresult" --xcode "$STUB_XCODE" \

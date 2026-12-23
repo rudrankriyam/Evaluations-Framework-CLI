@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+- `gate` fails on a result that `validate` reports as invalid, as `pipeline`
+  does: rows that are not JSON objects, or a negative duration.
+- Gate rules can name a custom aggregate by its label and group:
+  `Holdout/P90 of Latency<2`.
+- Gate rules no longer treat `V1` and `V1.1` as one repeated metric when the file
+  has no operation data, and a delta rule names the baseline when its value is
+  not a number.
+- A failed `export` no longer leaves its output directory behind, so it can be
+  repeated without `--force`. With `--force`, the old output stays until the new
+  export has succeeded. A cancelled `export` stops `xcresulttool` and removes
+  what it had written.
+- Repeating `run --operation-id` for a command after `--` from another terminal
+  window no longer reports a conflict because of variables that only describe the
+  terminal, such as `TERM_SESSION_ID`. Any other changed variable is still a
+  conflict, and the message says so.
+- Repeating a `run --operation-id` whose results could not be collected exits 2,
+  like the first run.
+- `pipeline` waits 4 seconds instead of 2 before it kills a cancelled stage. An
+  `xceval` command inside another one waits half as long as the outer one, so
+  that it can stop its own child first.
+- A cancel that arrives while a command starts now stops that command. One that
+  arrives after the command ended does not stop its background processes.
+
 ## 1.1.0
 
 ### Exit codes and gates that now fail

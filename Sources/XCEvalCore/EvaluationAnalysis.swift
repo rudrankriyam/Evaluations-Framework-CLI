@@ -961,7 +961,17 @@ extension EvaluationArtifact {
         of metric: EvaluationSummaryMetric,
         in summaries: [EvaluationSummaryMetric]
     ) -> String {
-        guard let suffix = metric.name.firstRange(of: /\.[0-9]+$/) else {
+        // A custom aggregate stores its own label.
+        if let label = metric.details["operation"]?["label"]?.stringValue,
+            metric.name == label
+                || metric.name.hasPrefix(label + ".")
+                    && metric.name.dropFirst(label.count).wholeMatch(of: /\.[0-9]+/) != nil
+        {
+            return label
+        }
+        guard metric.operationType != nil,
+            let suffix = metric.name.firstRange(of: /\.[0-9]+$/)
+        else {
             return metric.name
         }
         let label = String(metric.name[..<suffix.lowerBound])

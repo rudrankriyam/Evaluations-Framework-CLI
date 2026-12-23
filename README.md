@@ -354,6 +354,10 @@ Every non-`xcresult` output path is safety-checked, scanned, and validated
 against its own `minimumCount`. Run JSON retains `resultsPath` for compatibility
 and adds `resultsPaths` with the complete ordered scan set.
 
+`pipeline`, `run`, and `test` set `XCEVAL_PARENT_GRACE_PERIOD` for the commands
+they start, so that an `xceval` inside another one stops its child in time after
+a cancel. Do not set it yourself.
+
 ## Framework Boundaries
 
 A universal binary cannot execute every generic `Evaluation` inside its own

@@ -60,17 +60,43 @@ struct ExportCommand: ParsableCommand {
         let installation = try XcodeLocator.evaluationCapableInstallation(
             preferredPath: xcode
         )
-        let artifacts = try XcodeEvaluationExporter.export(
+        // Another export can use the same destination, so this one writes to a
+        // directory of its own and removes only that.
+        let staging = destination.deletingLastPathComponent().appendingPathComponent(
+            ".\(destination.lastPathComponent).\(UUID().uuidString)"
+        )
+        let fileManager = FileManager.default
+        var hasRemovedDestination = false
+        defer {
+            if !hasRemovedDestination { try? fileManager.removeItem(at: staging) }
+        }
+        let staged = try XcodeEvaluationExporter.export(
             xcresult: input,
-            outputDirectory: destination,
+            outputDirectory: staging,
             installation: installation,
             testID: testID,
             onlyFailures: onlyFailures
         )
-        if artifacts.files.isEmpty, !allowEmpty, !onlyFailures {
+        if staged.files.isEmpty, !allowEmpty, !onlyFailures {
             throw XCEvalCLIError.noExportedEvaluations(
                 resultBundle: input.path,
                 testID: testID
+            )
+        }
+        // Reading the attributes does not follow a link, and neither does
+        // removing it.
+        if force, (try? fileManager.attributesOfItem(atPath: destination.path)) != nil {
+            try fileManager.removeItem(at: destination)
+            hasRemovedDestination = true
+        }
+        let artifacts: XcodeEvaluationExport
+        do {
+            artifacts = try staged.moved(to: destination)
+        } catch {
+            guard hasRemovedDestination else { throw error }
+            throw UnusableInputError(
+                "The new export is in \(staging.path), because it could not be moved: "
+                    + error.localizedDescription
             )
         }
         try emitExport(
@@ -103,7 +129,6 @@ struct ExportCommand: ParsableCommand {
                 )
             ]
         )
-        try fileManager.removeItem(at: destination)
     }
 
     private func emitExport(
