@@ -62,6 +62,7 @@ public struct EvaluationPipelineConfiguration:
     public let selection: EvaluationPipelineSelection?
     public let baseline: String?
     public let gates: [String]
+    public let allowsRunErrors: Bool
     public let requiresEvaluationsXcode: Bool
     public let xcode: String?
 
@@ -78,6 +79,37 @@ public struct EvaluationPipelineConfiguration:
         requiresEvaluationsXcode: Bool = false,
         xcode: String? = nil
     ) {
+        self.init(
+            schemaVersion: schemaVersion,
+            name: name,
+            workingDirectory: workingDirectory,
+            artifactsDirectory: artifactsDirectory,
+            resultsPath: resultsPath,
+            steps: steps,
+            selection: selection,
+            baseline: baseline,
+            gates: gates,
+            allowsRunErrors: false,
+            requiresEvaluationsXcode: requiresEvaluationsXcode,
+            xcode: xcode
+        )
+    }
+
+    public init(
+        schemaVersion: String = Self.currentSchemaVersion,
+        name: String,
+        workingDirectory: String = ".",
+        artifactsDirectory: String = ".xceval/pipeline",
+        resultsPath: String,
+        steps: [EvaluationPipelineStep] = [],
+        selection: EvaluationPipelineSelection? = nil,
+        baseline: String? = nil,
+        gates: [String] = [],
+        allowsRunErrors: Bool,
+        requiresEvaluationsXcode: Bool = false,
+        xcode: String? = nil
+    ) {
+        self.allowsRunErrors = allowsRunErrors
         self.schemaVersion = schemaVersion
         self.name = name
         self.workingDirectory = workingDirectory
@@ -101,6 +133,7 @@ public struct EvaluationPipelineConfiguration:
         case selection
         case baseline
         case gates
+        case allowsRunErrors
         case requiresEvaluationsXcode
         case xcode
     }
@@ -144,6 +177,11 @@ public struct EvaluationPipelineConfiguration:
                 [String].self,
                 forKey: .gates
             ) ?? []
+        allowsRunErrors =
+            try container.decodeIfPresent(
+                Bool.self,
+                forKey: .allowsRunErrors
+            ) ?? false
         requiresEvaluationsXcode =
             try container.decodeIfPresent(
                 Bool.self,

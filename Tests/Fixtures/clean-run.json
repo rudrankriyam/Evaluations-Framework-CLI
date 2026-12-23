@@ -1,0 +1,232 @@
+{
+  "durationInMilliseconds" : 1,
+  "endTime" : "2026-12-23T16:50:24.562Z",
+  "evaluationID" : "E",
+  "evaluationInfo" : {
+
+  },
+  "reportMetadata" : {
+    "ColumnOrdering" : [
+      "Input",
+      "Response",
+      "Expected",
+      "Accuracy",
+      "Latency"
+    ],
+    "SummaryColumnOrdering" : [
+      "Mean of Accuracy",
+      "Mean of Latency"
+    ]
+  },
+  "resultID" : "428E54B0-D45F-471B-8A7A-7CBD6466A045",
+  "results" : [
+    {
+      "Accuracy" : {
+        "evaluatorKind" : "custom",
+        "kind" : "pass",
+        "value" : true
+      },
+      "Expected" : "P0",
+      "Input" : "{\n  \"input\" : {\n    \"instructions\" : \"null\",\n    \"prompt\" : \"p0\"\n  },\n  \"output\" : {\n    \"value\" : \"P0\"\n  }\n}",
+      "Latency" : {
+        "evaluatorKind" : "custom",
+        "kind" : "pass",
+        "value" : true
+      },
+      "Response" : {
+        "typeName" : "String",
+        "value" : "p0"
+      }
+    },
+    {
+      "Accuracy" : {
+        "evaluatorKind" : "custom",
+        "kind" : "ignore",
+        "rationale" : "judge unavailable",
+        "value" : null
+      },
+      "Expected" : "P1",
+      "Input" : "{\n  \"input\" : {\n    \"instructions\" : \"null\",\n    \"prompt\" : \"p1\"\n  },\n  \"output\" : {\n    \"value\" : \"P1\"\n  }\n}",
+      "Latency" : {
+        "evaluatorKind" : "custom",
+        "kind" : "pass",
+        "value" : true
+      },
+      "Response" : {
+        "typeName" : "String",
+        "value" : "p1"
+      }
+    },
+    {
+      "Accuracy" : {
+        "evaluatorKind" : "custom",
+        "kind" : "ignore",
+        "rationale" : "judge unavailable",
+        "value" : null
+      },
+      "Expected" : "P2",
+      "Input" : "{\n  \"input\" : {\n    \"instructions\" : \"null\",\n    \"prompt\" : \"p2\"\n  },\n  \"output\" : {\n    \"value\" : \"P2\"\n  }\n}",
+      "Latency" : {
+        "evaluatorKind" : "custom",
+        "kind" : "pass",
+        "value" : true
+      },
+      "Response" : {
+        "typeName" : "String",
+        "value" : "p2"
+      }
+    },
+    {
+      "Accuracy" : {
+        "evaluatorKind" : "custom",
+        "kind" : "ignore",
+        "rationale" : "judge unavailable",
+        "value" : null
+      },
+      "Expected" : "P3",
+      "Input" : "{\n  \"input\" : {\n    \"instructions\" : \"null\",\n    \"prompt\" : \"p3\"\n  },\n  \"output\" : {\n    \"value\" : \"P3\"\n  }\n}",
+      "Latency" : {
+        "evaluatorKind" : "custom",
+        "kind" : "pass",
+        "value" : true
+      },
+      "Response" : {
+        "typeName" : "String",
+        "value" : "p3"
+      }
+    },
+    {
+      "Accuracy" : {
+        "evaluatorKind" : "custom",
+        "kind" : "ignore",
+        "rationale" : "judge unavailable",
+        "value" : null
+      },
+      "Expected" : "P4",
+      "Input" : "{\n  \"input\" : {\n    \"instructions\" : \"null\",\n    \"prompt\" : \"p4\"\n  },\n  \"output\" : {\n    \"value\" : \"P4\"\n  }\n}",
+      "Latency" : {
+        "evaluatorKind" : "custom",
+        "kind" : "pass",
+        "value" : true
+      },
+      "Response" : {
+        "typeName" : "String",
+        "value" : "p4"
+      }
+    },
+    {
+      "Accuracy" : {
+        "evaluatorKind" : "custom",
+        "kind" : "ignore",
+        "rationale" : "judge unavailable",
+        "value" : null
+      },
+      "Expected" : "P5",
+      "Input" : "{\n  \"input\" : {\n    \"instructions\" : \"null\",\n    \"prompt\" : \"p5\"\n  },\n  \"output\" : {\n    \"value\" : \"P5\"\n  }\n}",
+      "Latency" : {
+        "evaluatorKind" : "custom",
+        "kind" : "pass",
+        "value" : true
+      },
+      "Response" : {
+        "typeName" : "String",
+        "value" : "p5"
+      }
+    },
+    {
+      "Accuracy" : {
+        "evaluatorKind" : "custom",
+        "kind" : "ignore",
+        "rationale" : "judge unavailable",
+        "value" : null
+      },
+      "Expected" : "P6",
+      "Input" : "{\n  \"input\" : {\n    \"instructions\" : \"null\",\n    \"prompt\" : \"p6\"\n  },\n  \"output\" : {\n    \"value\" : \"P6\"\n  }\n}",
+      "Latency" : {
+        "evaluatorKind" : "custom",
+        "kind" : "pass",
+        "value" : true
+      },
+      "Response" : {
+        "typeName" : "String",
+        "value" : "p6"
+      }
+    },
+    {
+      "Accuracy" : {
+        "evaluatorKind" : "custom",
+        "kind" : "ignore",
+        "rationale" : "judge unavailable",
+        "value" : null
+      },
+      "Expected" : "P7",
+      "Input" : "{\n  \"input\" : {\n    \"instructions\" : \"null\",\n    \"prompt\" : \"p7\"\n  },\n  \"output\" : {\n    \"value\" : \"P7\"\n  }\n}",
+      "Latency" : {
+        "evaluatorKind" : "custom",
+        "kind" : "pass",
+        "value" : true
+      },
+      "Response" : {
+        "typeName" : "String",
+        "value" : "p7"
+      }
+    },
+    {
+      "Accuracy" : {
+        "evaluatorKind" : "custom",
+        "kind" : "ignore",
+        "rationale" : "judge unavailable",
+        "value" : null
+      },
+      "Expected" : "P8",
+      "Input" : "{\n  \"input\" : {\n    \"instructions\" : \"null\",\n    \"prompt\" : \"p8\"\n  },\n  \"output\" : {\n    \"value\" : \"P8\"\n  }\n}",
+      "Latency" : {
+        "evaluatorKind" : "custom",
+        "kind" : "pass",
+        "value" : true
+      },
+      "Response" : {
+        "typeName" : "String",
+        "value" : "p8"
+      }
+    },
+    {
+      "Accuracy" : {
+        "evaluatorKind" : "custom",
+        "kind" : "ignore",
+        "rationale" : "judge unavailable",
+        "value" : null
+      },
+      "Expected" : "P9",
+      "Input" : "{\n  \"input\" : {\n    \"instructions\" : \"null\",\n    \"prompt\" : \"p9\"\n  },\n  \"output\" : {\n    \"value\" : \"P9\"\n  }\n}",
+      "Latency" : {
+        "evaluatorKind" : "custom",
+        "kind" : "pass",
+        "value" : true
+      },
+      "Response" : {
+        "typeName" : "String",
+        "value" : "p9"
+      }
+    }
+  ],
+  "startTime" : "2026-12-23T16:50:24.561Z",
+  "summary" : [
+    {
+      "Mean of Accuracy" : {
+        "operation" : {
+          "metric" : "Accuracy",
+          "type" : "mean"
+        },
+        "value" : 1
+      },
+      "Mean of Latency" : {
+        "operation" : {
+          "metric" : "Latency",
+          "type" : "mean"
+        },
+        "value" : 1
+      }
+    }
+  ]
+}
