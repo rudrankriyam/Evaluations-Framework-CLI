@@ -226,7 +226,7 @@ struct DatasetsSelectCommand: ParsableCommand {
                 requests.count > 1 ? requests[0].display : nil
             }.sorted()
             guard duplicateKeys.isEmpty else {
-                throw ValidationError(
+                throw UnusableInputError(
                     "Selection keys must be unique; duplicates: "
                         + duplicateKeys.joined(separator: ", ")
                         + "."
@@ -242,7 +242,7 @@ struct DatasetsSelectCommand: ParsableCommand {
                 if matches.isEmpty {
                     unavailable.append(request.display)
                 } else if matches.count > 1 {
-                    throw ValidationError(
+                    throw UnusableInputError(
                         "Selection key '\(request.display)' is ambiguous."
                     )
                 } else {
@@ -250,7 +250,7 @@ struct DatasetsSelectCommand: ParsableCommand {
                 }
             }
             if !unavailable.isEmpty, !allowMissing {
-                throw ValidationError(
+                throw UnusableInputError(
                     "Selection keys are missing: "
                         + unavailable.joined(separator: ", ")
                         + ". Pass --allow-missing to materialize a partial "
@@ -582,7 +582,7 @@ private func loadDatasetRecords(_ url: URL) throws -> LoadedDataset {
     }
     let lines = data.split(separator: 0x0A)
     guard !lines.isEmpty else {
-        throw ValidationError("The dataset contains no records: \(url.path)")
+        throw UnusableInputError("The dataset contains no records: \(url.path)")
     }
     return LoadedDataset(
         format: .jsonLines,
@@ -590,7 +590,7 @@ private func loadDatasetRecords(_ url: URL) throws -> LoadedDataset {
             do {
                 return try JSONValue.decode(Data(line))
             } catch {
-                throw ValidationError(
+                throw UnusableInputError(
                     "Invalid JSONL record \(index + 1): "
                         + error.localizedDescription
                 )
@@ -660,7 +660,7 @@ private func prepareDatasetDestinations(
             fileManager.fileExists(atPath: $0.path)
         })
     {
-        throw ValidationError(
+        throw UnusableInputError(
             "The dataset output already exists: \(existing.path)"
         )
     }

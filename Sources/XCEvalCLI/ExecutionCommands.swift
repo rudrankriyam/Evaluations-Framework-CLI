@@ -103,7 +103,8 @@ struct RunCommand: AsyncParsableCommand {
                 output: output
             )
             if receipt.state != .succeeded {
-                throw ExitCode.failure
+                throw receipt.process.map(\.status).flatMap { $0 == 0 ? nil : ExitCode($0) }
+                    ?? .couldNotRun
             }
             return
         }
@@ -210,13 +211,13 @@ struct RunCommand: AsyncParsableCommand {
             throw ExitCode(process.status)
         }
         if process.terminationReason != .exited {
-            throw ExitCode.failure
+            throw ExitCode.couldNotRun
         }
         if let artifactError {
             if output.format == .text {
                 FileHandle.standardError.write(Data("\(artifactError)\n".utf8))
             }
-            throw ExitCode.failure
+            throw ExitCode.couldNotRun
         }
     }
 
@@ -240,7 +241,7 @@ struct RunCommand: AsyncParsableCommand {
                 $0.format != .xcresult
             }
             guard !declaredOutputs.isEmpty else {
-                throw ValidationError(
+                throw UnusableInputError(
                     "Target '\(targetID)' has no evaluation-result output."
                 )
             }
@@ -275,7 +276,7 @@ struct RunCommand: AsyncParsableCommand {
             if target.argv.first?.contains("/") != true,
                 environment["PATH"] == nil
             {
-                throw ValidationError(
+                throw UnusableInputError(
                     "Target '\(targetID)' must inherit or set PATH because its "
                         + "executable is not an absolute path."
                 )
@@ -357,7 +358,7 @@ struct RunCommand: AsyncParsableCommand {
     private func selectionIdentity(at path: String) throws -> RunSelectionIdentity {
         let url = expandedURL(path)
         guard FileManager.default.fileExists(atPath: url.path) else {
-            throw ValidationError(
+            throw UnusableInputError(
                 "The selection manifest does not exist: \(url.path)"
             )
         }
@@ -365,7 +366,7 @@ struct RunCommand: AsyncParsableCommand {
         do {
             data = try Data(contentsOf: url)
         } catch {
-            throw ValidationError(
+            throw UnusableInputError(
                 "The selection manifest could not be read: "
                     + error.localizedDescription
             )
@@ -374,18 +375,18 @@ struct RunCommand: AsyncParsableCommand {
         do {
             object = try JSONSerialization.jsonObject(with: data)
         } catch {
-            throw ValidationError(
+            throw UnusableInputError(
                 "The selection manifest is not valid JSON: "
                     + error.localizedDescription
             )
         }
         guard let document = object as? [String: Any] else {
-            throw ValidationError(
+            throw UnusableInputError(
                 "The selection manifest must contain a JSON object."
             )
         }
         guard document["schemaVersion"] as? String == "xceval.selection/v1" else {
-            throw ValidationError(
+            throw UnusableInputError(
                 "The selection manifest must use schemaVersion "
                     + "'xceval.selection/v1'."
             )
@@ -398,7 +399,7 @@ struct RunCommand: AsyncParsableCommand {
             let samples = document["samples"] as? [Any],
             samples.count == count
         else {
-            throw ValidationError(
+            throw UnusableInputError(
                 "The selection manifest must declare a nonempty sampleKey and "
                     + "a nonnegative count matching its samples array."
             )
@@ -414,7 +415,7 @@ struct RunCommand: AsyncParsableCommand {
                 index >= 0,
                 selectedKeys.insert(key).inserted
             else {
-                throw ValidationError(
+                throw UnusableInputError(
                     "Every selected sample must contain a unique nonempty key "
                         + "and nonnegative integer index."
                 )
@@ -425,7 +426,7 @@ struct RunCommand: AsyncParsableCommand {
                     !canonicalKey.isEmpty,
                     canonicalKeys.insert(canonicalKey).inserted
                 else {
-                    throw ValidationError(
+                    throw UnusableInputError(
                         "Every selected sample canonicalKey must be a unique "
                             + "nonempty string."
                     )
@@ -848,7 +849,7 @@ struct TestCommand: ParsableCommand {
             throw ExitCode(process.status)
         }
         if export.error != nil {
-            throw ExitCode.failure
+            throw ExitCode.couldNotRun
         }
     }
 
@@ -940,7 +941,7 @@ struct TestCommand: ParsableCommand {
         }
         if !existingLocations.isEmpty {
             guard force else {
-                throw ValidationError(
+                throw UnusableInputError(
                     """
                     Output already exists at \(existingLocations[0].path). Pass --force \
                     to replace it.

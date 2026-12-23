@@ -23,7 +23,7 @@ struct ArtifactSelectionOptions: ParsableArguments {
                 && (resultID == nil || artifact.resultID == resultID)
         }
         guard !selected.isEmpty else {
-            throw ValidationError(
+            throw UnusableInputError(
                 "No evaluation artifact matches the requested identifiers."
             )
         }
@@ -63,7 +63,7 @@ private func requireSingleArtifact(
     _ artifacts: [EvaluationArtifact]
 ) throws -> EvaluationArtifact {
     guard artifacts.count == 1 else {
-        throw ValidationError(
+        throw UnusableInputError(
             """
             Input resolved to \(artifacts.count) artifacts. Pass --evaluation-id \
             or --result-id to select one, or use 'xceval list'.
