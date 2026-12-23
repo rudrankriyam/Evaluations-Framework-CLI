@@ -85,11 +85,11 @@ struct ExportCommand: ParsableCommand {
     private func prepareDestination(input: URL, destination: URL) throws {
         let fileManager = FileManager.default
         guard fileManager.fileExists(atPath: input.path) else {
-            throw ValidationError("The .xcresult bundle does not exist: \(input.path)")
+            throw UnusableInputError("The .xcresult bundle does not exist: \(input.path)")
         }
         guard fileManager.fileExists(atPath: destination.path) else { return }
         guard force else {
-            throw ValidationError(
+            throw UnusableInputError(
                 "The output directory already exists. Pass --force to replace it."
             )
         }
@@ -229,7 +229,7 @@ struct DoctorCommand: ParsableCommand {
         }
 
         if requireExport, selected == nil {
-            throw ValidationError(
+            throw UnusableInputError(
                 "Xcode evaluation export is required but unavailable."
             )
         }

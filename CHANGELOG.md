@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Behavior change:** exit status 1 now means that a check ran and failed, 2
+  that the command could not run, and 64 that the arguments were wrong. JSON
+  output used to exit 1 for all three. A failed pipeline stage exits 2; its own
+  status stays in the report.
+
 ## 1.0.0
 
 - Use the selected Xcode for the Evaluations lab and test persistence with
