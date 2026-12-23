@@ -148,7 +148,7 @@ func loadTargetManifest(
         try manifest.validate()
         return (url, manifest)
     } catch {
-        throw ValidationError(
+        throw UnusableInputError(
             "Invalid target manifest at \(url.path): "
                 + error.localizedDescription
         )

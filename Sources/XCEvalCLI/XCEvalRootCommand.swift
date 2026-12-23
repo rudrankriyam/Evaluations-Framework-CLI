@@ -75,9 +75,15 @@ struct XCEvalRootCommand: AsyncParsableCommand {
                         pretty: arguments.contains("--pretty")
                     )
                 )
-                Darwin.exit(1)
+                Darwin.exit(XCEvalCLI.exitCode(forFailure: error).rawValue)
             }
-            exit(withError: error)
+            if Self.exitCode(for: error) != .failure {
+                exit(withError: error)
+            }
+            FileHandle.standardError.write(
+                Data("Error: \(userFacingErrorMessage(error))\n".utf8)
+            )
+            Darwin.exit(XCEvalCLI.exitCode(forFailure: error).rawValue)
         }
     }
 

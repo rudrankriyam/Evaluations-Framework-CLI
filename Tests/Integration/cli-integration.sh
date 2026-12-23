@@ -375,7 +375,7 @@ assert_json "$LAST_STDOUT" \
     'd["valid"] is True and d["warningCount"] == 4' \
     "strict validation still emits JSON"
 
-expect_failure "malformed JSONL fails validation" \
+expect_status 1 "malformed JSONL fails validation" \
     "$BIN" validate "$WORK/malformed.jsonl" --output json
 assert_json "$LAST_STDOUT" \
     'd["valid"] is False and d["errorCount"] == 1 and ":2:" in d["loadError"]' \
@@ -495,19 +495,26 @@ assert_json "$WORK/gate-pass.json" \
     'd["passed"] is True and len(d["rules"]) == 2' \
     "passing gates"
 
-expect_failure "failing gate status" \
+expect_status 1 "failing gate status" \
     "$BIN" gate "$BASE" --rule "Mean of Accuracy>0.5" --output json
 assert_json "$LAST_STDOUT" \
     'd["passed"] is False and d["rules"][0]["actual"] == 0.5' \
     "failing gate JSON"
 
-expect_failure "missing gate metric" \
+expect_status 2 "missing gate metric" \
     "$BIN" gate "$BASE" --rule "Unknown>=1" --output json
-expect_failure "ambiguous gate metric" \
+expect_status 2 "ambiguous gate metric" \
     "$BIN" gate "$DUP_BASE" --rule "Mean Score>=0.5" --output json
-expect_failure "invalid gate expression" \
+expect_status 64 "invalid gate expression" \
     "$BIN" gate "$BASE" --rule "Accuracy is good" --output json
-expect_failure "gate requires rules" \
+expect_status 64 "invalid gate expression as text" \
+    "$BIN" gate "$BASE" --rule "Accuracy is good" --output text
+expect_status 2 "missing gate input" \
+    "$BIN" gate "$WORK/missing.xcevalresult" --rule "Accuracy>=1" --output json
+expect_status 2 "missing gate input as text" \
+    "$BIN" gate "$WORK/missing.xcevalresult" --rule "Accuracy>=1" --output text
+expect_status 64 "unknown option" "$BIN" gate "$BASE" --nonsense --output json
+expect_status 64 "gate requires rules" \
     "$BIN" gate "$BASE" --output json
 
 SPLIT="$WORK/split"
@@ -796,7 +803,7 @@ expect_failure "pipeline protects existing artifact directory" \
     --output json >"$WORK/pipeline-force.json"
 assert_json "$WORK/pipeline-force.json" 'd["passed"] is True' "pipeline force rerun"
 
-expect_failure "pipeline failed gate" \
+expect_status 1 "pipeline failed gate" \
     "$BIN" pipeline "$PIPELINE_ROOT/gate-failure/xceval.pipeline.json" \
         --set "SOURCE=$BASE" \
         --set "BASELINE=$BASE" \
@@ -805,7 +812,7 @@ assert_json "$LAST_STDOUT" \
     'd["passed"] is False and d["gates"][0]["passed"] is False and "One or more evaluation gates failed." in d["errors"]' \
     "failed gate pipeline report"
 
-expect_status 7 "pipeline stage status propagation" \
+expect_status 2 "pipeline stage failure" \
     "$BIN" pipeline "$PIPELINE_ROOT/step-failure/xceval.pipeline.json" \
         --output json
 assert_json "$LAST_STDOUT" \
@@ -824,7 +831,7 @@ for _ in $(seq 1 200); do
 done
 STAGE_PID="$(cat "$STAGE_PID_FILE")"
 kill -TERM "$PIPELINE_PID"
-expect_failure "cancelled pipeline fails" wait "$PIPELINE_PID"
+expect_status 2 "cancelled pipeline fails" wait "$PIPELINE_PID"
 if kill -0 "$STAGE_PID" 2>/dev/null; then
     kill -KILL "$STAGE_PID"
     echo "Cancelled pipeline left its stage running" >&2

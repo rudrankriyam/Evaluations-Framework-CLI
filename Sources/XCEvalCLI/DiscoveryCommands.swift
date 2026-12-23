@@ -116,7 +116,10 @@ struct ValidateCommand: ParsableCommand {
         } catch {
             let payload = ValidationPayload(loadError: error.localizedDescription)
             try emit(payload, output: output)
-            throw ExitCode.failure
+            if case EvaluationArtifactLoaderError.pathDoesNotExist = error {
+                throw ExitCode.couldNotRun
+            }
+            throw error is UnusableInputError ? ExitCode.couldNotRun : .failure
         }
 
         let payload = ValidationPayload(artifacts: artifacts)

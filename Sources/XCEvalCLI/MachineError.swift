@@ -16,6 +16,29 @@ struct XCEvalMachineErrorBody: Encodable {
     let details: [String: JSONValue]
 }
 
+extension ExitCode {
+    /// The command could not do its work, so there is no pass or fail verdict.
+    static let couldNotRun = ExitCode(2)
+}
+
+/// Valid arguments that point at files or state the command cannot use.
+struct UnusableInputError: LocalizedError {
+    let errorDescription: String?
+
+    init(_ message: String) {
+        errorDescription = message
+    }
+}
+
+func exitCode(forFailure error: Error) -> ExitCode {
+    if case EvaluationGateError.invalidRule = error {
+        return .validationFailure
+    }
+    return XCEvalRootCommand.exitCode(for: error) == .validationFailure
+        ? .validationFailure
+        : .couldNotRun
+}
+
 enum XCEvalCLIError: LocalizedError {
     case manifestNotFound(path: String)
     case operationConflict(operationID: String)
@@ -71,7 +94,7 @@ private func classifyMachineError(
     retryable: Bool,
     details: [String: JSONValue]
 ) {
-    if error is ValidationError {
+    if error is ValidationError || error is UnusableInputError {
         return ("invalid_arguments", false, [:])
     }
     if let error = error as? XCEvalCLIError {

@@ -96,7 +96,7 @@ struct SelectCommand: ParsableCommand {
             )
         }
         guard unkeyed.isEmpty else {
-            throw ValidationError(
+            throw UnusableInputError(
                 "The selected sample key is missing from indices "
                     + unkeyed.map(String.init).joined(separator: ", ")
                     + "."
@@ -125,7 +125,7 @@ struct SelectCommand: ParsableCommand {
                     + duplicate.indices.map(String.init).joined(separator: ", ")
             }
             .joined(separator: "; ")
-            throw ValidationError(
+            throw UnusableInputError(
                 "Selected sample keys must be unique; duplicates: "
                     + description
                     + "."
@@ -135,7 +135,7 @@ struct SelectCommand: ParsableCommand {
         let destination = expandedURL(outputPath)
         let fileManager = FileManager.default
         if fileManager.fileExists(atPath: destination.path), !force {
-            throw ValidationError(
+            throw UnusableInputError(
                 "The selection output already exists: \(destination.path)"
             )
         }

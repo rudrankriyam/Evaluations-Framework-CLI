@@ -266,7 +266,7 @@ struct ConvertCommand: ParsableCommand {
             return
         }
         guard force else {
-            throw ValidationError(
+            throw UnusableInputError(
                 "The output already exists. Pass --force to replace it."
             )
         }
