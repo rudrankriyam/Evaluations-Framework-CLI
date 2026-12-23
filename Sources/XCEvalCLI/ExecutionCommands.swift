@@ -498,28 +498,34 @@ struct RunCommand: AsyncParsableCommand {
         let ignored = targetID == nil ? Self.terminalVariables : []
         let digest = try requestDigest(
             invocation,
-            environment: invocation.environment.filter { !ignored.contains($0.key) }
+            environment: invocation.environment.filter { !ignored.contains($0.key) },
+            resultsPath: stablePath(invocation.outputs[0].url.path)
         )
-        // Receipts from 1.1.0 and earlier cover the whole environment.
-        let earlierDigest = try requestDigest(
-            invocation,
-            environment: invocation.environment
-        )
+        // Receipts from 1.1.0 and earlier cover the whole environment, and the
+        // results path as it was spelled at that moment.
+        let resultsPath = invocation.outputs[0].url.path
+        let earlierDigests = try [resultsPath, "/private" + stablePath(resultsPath)].map {
+            try requestDigest(
+                invocation,
+                environment: invocation.environment,
+                resultsPath: $0
+            )
+        }
         let store = OperationReceiptStore(directory: expandedURL(stateDirectory))
-        func claim(_ digest: ContentDigest) throws -> OperationReceiptClaim {
+        func claim(_ digest: String) throws -> OperationReceiptClaim {
             try store.claim(
                 OperationReceipt(
                     idempotencyKey: operationID,
                     operation: "run",
-                    inputDigest: digest.description
+                    inputDigest: digest
                 )
             )
         }
         var result = try claim(digest)
-        if case .existing(let existing) = result,
-            existing.inputDigest == earlierDigest.description
+        if case .existing(let existing) = result, let earlier = existing.inputDigest,
+            earlierDigests.contains(earlier)
         {
-            result = try claim(earlierDigest)
+            result = try claim(earlier)
         }
         switch result {
         case .claimed(let claimed, let lease):
@@ -527,7 +533,7 @@ struct RunCommand: AsyncParsableCommand {
         case .existing(let existing):
             guard
                 existing.operation == "run",
-                [digest, earlierDigest].map(\.description).contains(existing.inputDigest)
+                ([digest] + earlierDigests).contains(existing.inputDigest)
             else {
                 throw XCEvalCLIError.operationConflict(
                     operationID: operationID,
@@ -550,15 +556,25 @@ struct RunCommand: AsyncParsableCommand {
         "WINDOWID"
     ]
 
+    /// Foundation drops "/private" from a standardized path only once the file
+    /// exists, so the first run would spell its results path differently.
+    private func stablePath(_ path: String) -> String {
+        let isAlias = ["/private/tmp/", "/private/var/", "/private/etc/"].contains {
+            path.hasPrefix($0)
+        }
+        return isAlias ? String(path.dropFirst("/private".count)) : path
+    }
+
     private func requestDigest(
         _ invocation: ResolvedRunInvocation,
-        environment: [String: String]
-    ) throws -> ContentDigest {
+        environment: [String: String],
+        resultsPath: String
+    ) throws -> String {
         try ContentDigest.canonicalJSON(
             RunRequestIdentity(
                 command: invocation.command,
                 workingDirectory: invocation.workingDirectory?.path,
-                resultsPath: invocation.outputs[0].url.path,
+                resultsPath: resultsPath,
                 targetRevision: invocation.targetRevision,
                 environmentDigest: ContentDigest.canonicalJSON(environment).description,
                 selection: invocation.selection,
@@ -567,7 +583,7 @@ struct RunCommand: AsyncParsableCommand {
                 allowEmpty: allowEmpty,
                 minimumArtifactCount: invocation.outputs[0].minimumCount
             )
-        )
+        ).description
     }
 
     private func completeOperation(
@@ -928,22 +944,15 @@ struct TestCommand: ParsableCommand {
             )
         }
         do {
-            let result = try XcodeEvaluationExporter.export(
-                xcresult: locations.resultBundle,
-                outputDirectory: locations.outputDirectory,
+            let result = try XCEvalCLI.exportEvaluations(
+                from: locations.resultBundle,
+                to: locations.outputDirectory,
                 installation: installation,
                 testID: testID,
-                onlyFailures: onlyFailures
+                onlyFailures: onlyFailures,
+                allowEmpty: allowEmpty,
+                replacesExisting: force
             )
-            guard !result.files.isEmpty || allowEmpty || onlyFailures else {
-                return TestExportOutcome(
-                    result: result,
-                    error: XCEvalCLIError.noExportedEvaluations(
-                        resultBundle: locations.resultBundle.path,
-                        testID: testID
-                    ).localizedDescription
-                )
-            }
             return TestExportOutcome(result: result, error: nil)
         } catch {
             return TestExportOutcome(

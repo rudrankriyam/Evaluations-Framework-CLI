@@ -51,10 +51,7 @@ public enum XcodeEvaluationExporter {
             options: ProcessExecutionOptions(handlesInterruptSignals: true)
         )
         guard result.terminationReason != .cancelled else {
-            throw XcodeEvaluationExportError.processFailed(
-                status: result.status,
-                message: "The export was cancelled."
-            )
+            throw ExportCancelledError()
         }
         guard result.status == 0 else {
             throw XcodeEvaluationExportError.processFailed(
@@ -75,6 +72,10 @@ public enum XcodeEvaluationExporter {
             manifest: manifest
         )
     }
+}
+
+private struct ExportCancelledError: LocalizedError {
+    var errorDescription: String? { "The export was cancelled." }
 }
 
 public enum XcodeEvaluationExportError: LocalizedError {

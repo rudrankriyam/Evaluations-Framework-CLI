@@ -13,6 +13,10 @@
   repeated without `--force`. With `--force`, the old output stays until the new
   export has succeeded. A cancelled `export` stops `xcresulttool` and removes
   what it had written.
+- `test` no longer leaves its output directory behind when its export fails or is
+  cancelled.
+- Repeating `run --operation-id` below `/private/tmp` or `/private/var` no longer
+  reports a conflict once the first run has created the results directory.
 - Repeating `run --operation-id` for a command after `--` from another terminal
   window no longer reports a conflict because of variables that only describe the
   terminal, such as `TERM_SESSION_ID`. Any other changed variable is still a
