@@ -129,6 +129,13 @@ public struct EvaluationSample: Codable, Equatable, Sendable {
     }
 
     public var hasFailure: Bool {
-        metrics.contains(where: \.failed)
+        metrics.contains(where: \.failed) || threw
+    }
+
+    /// The feature or an evaluator threw, so the framework stored no metric.
+    public var threw: Bool {
+        ["SubjectInferenceError", "EvaluatorErrors"].contains {
+            otherColumns[$0].map { $0 != .null } ?? false
+        }
     }
 }

@@ -195,6 +195,27 @@ base = {
     ],
 }
 
+run_errors = copy.deepcopy(base)
+run_errors["runErrors"] = {
+    "anyInferenceProduced": True,
+    "evaluatorFailureCount": 0,
+    "failingEvaluatorTypes": [],
+    "inferenceFailureCount": 2,
+    "metricsNotFound": [],
+}
+run_errors["summary"][0]["Mean of Accuracy"]["value"] = 1
+for row in run_errors["results"]:
+    row["SubjectInferenceError"] = None
+for row in run_errors["results"][1:]:
+    row["SubjectInferenceError"] = "The operation could not be completed."
+    row["Response"] = None
+    row["Accuracy"] = {
+        "kind": "ignore",
+        "rationale": "No inference was produced for this sample, so the metric was not evaluated.",
+        "value": None,
+    }
+(root / "run-errors.xcevalresult").write_text(json.dumps(run_errors), encoding="utf-8")
+
 candidate = copy.deepcopy(base)
 candidate["resultID"] = "CANDIDATE"
 candidate["summary"][0]["Mean of Accuracy"]["value"] = 0.75
@@ -487,6 +508,24 @@ assert_contains "$WORK/compare-duplicates.txt" \
     "Mean Score [Quality] #2" \
     "duplicate summary text labels"
 
+expect_status 1 "gate fails when samples threw" \
+    "$BIN" gate "$WORK/run-errors.xcevalresult" --rule "Mean of Accuracy>=0.9" --output json
+assert_json "$LAST_STDOUT" \
+    'd["passed"] is False and d["rules"][0]["passed"] is True and "2 sample(s) threw" in d["runErrors"][0]' \
+    "gate reports samples that threw"
+"$BIN" gate "$WORK/run-errors.xcevalresult" --rule "Mean of Accuracy>=0.9" \
+    --allow-run-errors --output json >"$WORK/gate-allowed-errors.json"
+assert_json "$WORK/gate-allowed-errors.json" \
+    'd["passed"] is True and len(d["runErrors"]) == 1' \
+    "gate can accept samples that threw"
+expect_failure "strict validation reports samples that threw" \
+    "$BIN" validate "$WORK/run-errors.xcevalresult" --strict --output json
+"$BIN" samples "$WORK/run-errors.xcevalresult" --only-failures \
+    --output json >"$WORK/thrown-samples.json"
+assert_json "$WORK/thrown-samples.json" \
+    '[x["index"] for x in d["samples"]] == [1, 2]' \
+    "samples that threw are failures"
+
 "$BIN" gate "$BASE" \
     --rule "Mean of Accuracy>=0.5" \
     --rule "Maximum of Latency<3" \
@@ -777,6 +816,16 @@ expect_failure "pipeline protects existing artifact directory" \
         --set "SOURCE=$BASE" \
         --set "BASELINE=$BASE" \
         --output json
+expect_failure "pipeline gate fails when samples threw" \
+    "$BIN" pipeline "$PIPELINE_ROOT/success/xceval.pipeline.json" \
+        --set "SOURCE=$WORK/run-errors.xcevalresult" \
+        --set "BASELINE=$BASE" \
+        --force \
+        --output json
+assert_json "$LAST_STDOUT" \
+    'd["passed"] is False and d["gates"][0]["passed"] is True and "2 sample(s) threw" in d["errors"][0]' \
+    "pipeline reports samples that threw"
+
 "$BIN" pipeline "$SUCCESS_MANIFEST" \
     --set "SOURCE=$BASE" \
     --set "BASELINE=$BASE" \

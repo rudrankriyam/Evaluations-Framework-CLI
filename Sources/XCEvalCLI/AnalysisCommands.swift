@@ -323,6 +323,12 @@ struct GateCommand: ParsableCommand {
     )
     var deltaRule: [String] = []
 
+    @Flag(
+        name: .long,
+        help: "Gate the samples that finished even when others threw."
+    )
+    var allowRunErrors = false
+
     @OptionGroup var selection: ArtifactSelectionOptions
     @OptionGroup var outputOptions: StandardOutputOptions
 
@@ -362,7 +368,8 @@ struct GateCommand: ParsableCommand {
             artifact: artifact,
             results: results,
             baseline: baselineArtifact,
-            deltaResults: deltaResults
+            deltaResults: deltaResults,
+            allowsRunErrors: allowRunErrors
         )
 
         switch output.format {
@@ -381,15 +388,16 @@ struct GateCommand: ParsableCommand {
                         + "(actual \(formattedNumber(result.delta)))"
                 )
             }
+            for error in payload.runErrors {
+                print("\(allowRunErrors ? "WARN" : "FAIL") \(error)")
+            }
         case .json:
             try CLIOutput.emit(payload, options: output)
         case .jsonl, .rawJSON:
             preconditionFailure("Validated output format is exhaustive.")
         }
 
-        if results.contains(where: { !$0.passed })
-            || deltaResults.contains(where: { !$0.passed })
-        {
+        if !payload.passed {
             throw ExitCode.failure
         }
     }

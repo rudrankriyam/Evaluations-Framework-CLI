@@ -62,6 +62,7 @@ public struct EvaluationPipelineConfiguration:
     public let selection: EvaluationPipelineSelection?
     public let baseline: String?
     public let gates: [String]
+    public let allowsRunErrors: Bool
     public let requiresEvaluationsXcode: Bool
     public let xcode: String?
 
@@ -76,8 +77,10 @@ public struct EvaluationPipelineConfiguration:
         baseline: String? = nil,
         gates: [String] = [],
         requiresEvaluationsXcode: Bool = false,
-        xcode: String? = nil
+        xcode: String? = nil,
+        allowsRunErrors: Bool = false
     ) {
+        self.allowsRunErrors = allowsRunErrors
         self.schemaVersion = schemaVersion
         self.name = name
         self.workingDirectory = workingDirectory
@@ -101,6 +104,7 @@ public struct EvaluationPipelineConfiguration:
         case selection
         case baseline
         case gates
+        case allowsRunErrors
         case requiresEvaluationsXcode
         case xcode
     }
@@ -144,6 +148,11 @@ public struct EvaluationPipelineConfiguration:
                 [String].self,
                 forKey: .gates
             ) ?? []
+        allowsRunErrors =
+            try container.decodeIfPresent(
+                Bool.self,
+                forKey: .allowsRunErrors
+            ) ?? false
         requiresEvaluationsXcode =
             try container.decodeIfPresent(
                 Bool.self,

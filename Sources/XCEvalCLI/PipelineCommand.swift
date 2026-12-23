@@ -99,6 +99,7 @@ struct PipelineCommand: ParsableCommand {
             artifact: artifact,
             baselinePath: context.baselinePath,
             gates: configuration.gates,
+            allowsRunErrors: configuration.allowsRunErrors,
             context: context
         )
         var errors: [String] = []
@@ -112,6 +113,11 @@ struct PipelineCommand: ParsableCommand {
             errors.append(gateError)
         } else if !analysis.gates.allSatisfy(\.passed) {
             errors.append("One or more evaluation gates failed.")
+        }
+        if !configuration.gates.isEmpty, !configuration.allowsRunErrors,
+            let runErrors = artifact.runErrorSummary
+        {
+            errors.append(runErrors)
         }
 
         let payload = PipelinePayload(
@@ -287,6 +293,7 @@ struct PipelineCommand: ParsableCommand {
         artifact: EvaluationArtifact,
         baselinePath: URL?,
         gates: [String],
+        allowsRunErrors: Bool,
         context: PipelineContext
     ) throws -> PipelineAnalysis {
         var outputs: [String: String] = [:]
@@ -385,7 +392,8 @@ struct PipelineCommand: ParsableCommand {
                 try writeJSON(
                     GatePayload(
                         artifact: artifact,
-                        results: gateResults
+                        results: gateResults,
+                        allowsRunErrors: allowsRunErrors
                     ),
                     to: gateURL
                 )

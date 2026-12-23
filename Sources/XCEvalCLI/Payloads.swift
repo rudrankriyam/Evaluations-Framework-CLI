@@ -199,18 +199,26 @@ struct GatePayload: Encodable {
     let passed: Bool
     let rules: [EvaluationGateResult]
     let deltaRules: [EvaluationDeltaGateResult]
+    let runErrors: [String]
 
     init(
         artifact: EvaluationArtifact,
         results: [EvaluationGateResult],
         baseline: EvaluationArtifact? = nil,
-        deltaResults: [EvaluationDeltaGateResult] = []
+        deltaResults: [EvaluationDeltaGateResult] = [],
+        allowsRunErrors: Bool
     ) {
+        runErrors =
+            [
+                artifact.runErrorSummary,
+                baseline?.runErrorSummary.map { "Baseline: \($0)" }
+            ].compactMap(\.self)
         self.artifact = ArtifactIdentity(artifact)
         self.baseline = baseline.map(ArtifactIdentity.init)
         passed =
             results.allSatisfy(\.passed)
             && deltaResults.allSatisfy(\.passed)
+            && (allowsRunErrors || runErrors.isEmpty)
         rules = results
         deltaRules = deltaResults
     }
