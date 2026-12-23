@@ -60,18 +60,26 @@ struct ExportCommand: ParsableCommand {
         let installation = try XcodeLocator.evaluationCapableInstallation(
             preferredPath: xcode
         )
-        let artifacts = try XcodeEvaluationExporter.export(
-            xcresult: input,
-            outputDirectory: destination,
-            installation: installation,
-            testID: testID,
-            onlyFailures: onlyFailures
-        )
-        if artifacts.files.isEmpty, !allowEmpty, !onlyFailures {
-            throw XCEvalCLIError.noExportedEvaluations(
-                resultBundle: input.path,
-                testID: testID
+        let artifacts: XcodeEvaluationExport
+        do {
+            artifacts = try XcodeEvaluationExporter.export(
+                xcresult: input,
+                outputDirectory: destination,
+                installation: installation,
+                testID: testID,
+                onlyFailures: onlyFailures
             )
+            if artifacts.files.isEmpty, !allowEmpty, !onlyFailures {
+                throw XCEvalCLIError.noExportedEvaluations(
+                    resultBundle: input.path,
+                    testID: testID
+                )
+            }
+        } catch {
+            // The directory did not exist before this export, and leaving it
+            // would block a retry.
+            try? FileManager.default.removeItem(at: destination)
+            throw error
         }
         try emitExport(
             artifacts,

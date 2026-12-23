@@ -103,8 +103,13 @@ struct RunCommand: AsyncParsableCommand {
                 output: output
             )
             if receipt.state != .succeeded {
-                throw receipt.process.map(\.status).flatMap { $0 == 0 ? nil : ExitCode($0) }
-                    ?? .couldNotRun
+                // A message means that xceval failed after the producer ended.
+                guard receipt.errorMessage == nil,
+                    let status = receipt.process?.status, status != 0
+                else {
+                    throw ExitCode.couldNotRun
+                }
+                throw ExitCode(status)
             }
             return
         }
@@ -488,22 +493,11 @@ struct RunCommand: AsyncParsableCommand {
         output: ResolvedOutputOptions
     ) throws -> RunOperationClaim? {
         guard let operationID else { return nil }
-        let environmentDigest = try ContentDigest.canonicalJSON(
-            invocation.environment
-        )
-        let digest = try ContentDigest.canonicalJSON(
-            RunRequestIdentity(
-                command: invocation.command,
-                workingDirectory: invocation.workingDirectory?.path,
-                resultsPath: invocation.outputs[0].url.path,
-                targetRevision: invocation.targetRevision,
-                environmentDigest: environmentDigest.description,
-                selection: invocation.selection,
-                timeout: timeout,
-                includeExisting: includeExisting,
-                allowEmpty: allowEmpty,
-                minimumArtifactCount: invocation.outputs[0].minimumCount
-            )
+        // Shells change these on their own, so they do not make another request.
+        let bookkeeping: Set = ["SHLVL", "OLDPWD", "_"]
+        let digest = try requestDigest(
+            invocation,
+            environment: invocation.environment.filter { !bookkeeping.contains($0.key) }
         )
         let receipt = OperationReceipt(
             idempotencyKey: operationID,
@@ -515,9 +509,14 @@ struct RunCommand: AsyncParsableCommand {
         case .claimed(let claimed, let lease):
             return .claimed(claimed, lease)
         case .existing(let existing):
+            // Receipts from 1.1.0 and earlier cover the whole environment.
+            let earlierDigest = try requestDigest(
+                invocation,
+                environment: invocation.environment
+            )
             guard
                 existing.operation == "run",
-                existing.inputDigest == digest.description
+                [digest, earlierDigest].map(\.description).contains(existing.inputDigest)
             else {
                 throw XCEvalCLIError.operationConflict(
                     operationID: operationID
@@ -526,6 +525,26 @@ struct RunCommand: AsyncParsableCommand {
             _ = output
             return .existing(existing)
         }
+    }
+
+    private func requestDigest(
+        _ invocation: ResolvedRunInvocation,
+        environment: [String: String]
+    ) throws -> ContentDigest {
+        try ContentDigest.canonicalJSON(
+            RunRequestIdentity(
+                command: invocation.command,
+                workingDirectory: invocation.workingDirectory?.path,
+                resultsPath: invocation.outputs[0].url.path,
+                targetRevision: invocation.targetRevision,
+                environmentDigest: ContentDigest.canonicalJSON(environment).description,
+                selection: invocation.selection,
+                timeout: timeout,
+                includeExisting: includeExisting,
+                allowEmpty: allowEmpty,
+                minimumArtifactCount: invocation.outputs[0].minimumCount
+            )
+        )
     }
 
     private func completeOperation(

@@ -106,6 +106,19 @@ public enum ProcessRunner {
         process.environment = environment
         process.standardOutput = stdoutPipe.fileHandleForWriting
         process.standardError = stderrPipe.fileHandleForWriting
+        let interruptSubscription =
+            options.handlesInterruptSignals
+            ? ProcessInterruptSignalRelay.shared.subscribe {
+                controller.requestTermination(reason: .cancelled)
+            }
+            : nil
+        defer {
+            if let interruptSubscription {
+                ProcessInterruptSignalRelay.shared.unsubscribe(
+                    interruptSubscription
+                )
+            }
+        }
         let startedAt = DispatchTime.now().uptimeNanoseconds
         do {
             try readers.start()
@@ -121,29 +134,18 @@ public enum ProcessRunner {
 
         let processIdentifier = process.processIdentifier
         // Foundation already starts the child in its own group, and setpgid
-        // fails once the child has called exec.
+        // fails once the child has called exec. Identifier 0 would mean the
+        // group of this process.
         let ownsProcessGroup =
-            setpgid(processIdentifier, processIdentifier) == 0
-            || getpgid(processIdentifier) == processIdentifier
+            processIdentifier > 0
+            && (setpgid(processIdentifier, processIdentifier) == 0
+                || getpgid(processIdentifier) == processIdentifier)
         controller.register(
             process: process,
             processIdentifier: processIdentifier,
             ownsProcessGroup: ownsProcessGroup,
             gracePeriod: options.terminationGracePeriod
         )
-        let interruptSubscription =
-            options.handlesInterruptSignals
-            ? ProcessInterruptSignalRelay.shared.subscribe {
-                controller.requestTermination(reason: .cancelled)
-            }
-            : nil
-        defer {
-            if let interruptSubscription {
-                ProcessInterruptSignalRelay.shared.unsubscribe(
-                    interruptSubscription
-                )
-            }
-        }
 
         let timeoutDeadline = options.timeout.map { timeout in
             let available = UInt64.max - startedAt
@@ -163,11 +165,8 @@ public enum ProcessRunner {
         }
         process.waitUntilExit()
         controller.markFinished()
-        if ownsProcessGroup, controller.requestedReason != nil {
-            stopRemainingGroup(
-                processIdentifier,
-                gracePeriod: options.terminationGracePeriod
-            )
+        if ownsProcessGroup, let deadline = controller.terminationDeadline {
+            stopRemainingGroup(processIdentifier, deadline: deadline)
         }
         readers.finish()
 
@@ -207,9 +206,8 @@ public enum ProcessRunner {
     /// The kernel does not reuse a group identifier while the group has members.
     private static func stopRemainingGroup(
         _ group: Int32,
-        gracePeriod: TimeInterval
+        deadline: Date
     ) {
-        let deadline = Date().addingTimeInterval(gracePeriod)
         while Darwin.kill(-group, 0) == 0 {
             guard Date() < deadline else {
                 _ = Darwin.kill(-group, SIGKILL)
@@ -245,8 +243,8 @@ private typealias ProcessSignalHandler = @convention(c) (Int32) -> Void
 
 /// Relays interactive process signals outside the async-signal-unsafe handler.
 ///
-/// The relay is installed only after the child launches so the child retains
-/// the default signal disposition. Multiple in-process runners share the relay
+/// The relay catches the signals instead of ignoring them, because a child
+/// inherits an ignored signal but not a caught one. Multiple in-process runners share the relay
 /// and restore the embedding process's previous handlers after the final
 /// subscription ends.
 private final class ProcessInterruptSignalRelay: @unchecked Sendable {
@@ -283,8 +281,8 @@ private final class ProcessInterruptSignalRelay: @unchecked Sendable {
     }
 
     private func install() {
-        previousInterruptHandler = Darwin.signal(SIGINT, SIG_IGN)
-        previousTerminationHandler = Darwin.signal(SIGTERM, SIG_IGN)
+        previousInterruptHandler = Darwin.signal(SIGINT) { _ in }
+        previousTerminationHandler = Darwin.signal(SIGTERM) { _ in }
 
         let interruptSource = DispatchSource.makeSignalSource(
             signal: SIGINT,
@@ -343,6 +341,12 @@ private final class ProcessController: @unchecked Sendable {
     private var reason: ProcessTerminationReason?
     private var finished = false
     private var terminationStarted = false
+    private var deadline: Date?
+
+    /// When the grace period ends, or `nil` if the process ended on its own.
+    var terminationDeadline: Date? {
+        lock.withLock { deadline }
+    }
 
     var requestedReason: ProcessTerminationReason? {
         lock.withLock { reason }
@@ -406,6 +410,9 @@ private final class ProcessController: @unchecked Sendable {
             return
         }
 
+        lock.withLock {
+            deadline = Date().addingTimeInterval(state.gracePeriod)
+        }
         signal(
             SIGTERM,
             process: process,
@@ -453,6 +460,7 @@ private final class ProcessController: @unchecked Sendable {
         processIdentifier: Int32,
         ownsProcessGroup: Bool
     ) {
+        guard processIdentifier > 0 else { return }
         if ownsProcessGroup, getpgid(processIdentifier) == processIdentifier {
             _ = Darwin.kill(-processIdentifier, value)
         } else if value == SIGTERM {

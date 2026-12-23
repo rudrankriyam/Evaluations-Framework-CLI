@@ -162,6 +162,19 @@ func processCancellationStopsStubbornDescendants() throws {
     #expect(!isRunning)
 }
 
+@Test("A child does not inherit the handling of interrupt signals")
+func processChildKeepsDefaultSignals() throws {
+    let result = try ProcessRunner.run(
+        executable: URL(fileURLWithPath: "/bin/sh"),
+        arguments: ["-c", "kill -TERM $$; printf survived"],
+        options: ProcessExecutionOptions(handlesInterruptSignals: true)
+    )
+
+    #expect(result.terminationReason == .uncaughtSignal)
+    #expect(result.terminationSignal == SIGTERM)
+    #expect(result.standardOutputString.isEmpty)
+}
+
 @Test("Process completion is not blocked by a detached descendant's pipe")
 func processCompletionIgnoresDetachedDescendantPipe() throws {
     let result = try ProcessRunner.run(

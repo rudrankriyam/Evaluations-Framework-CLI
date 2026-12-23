@@ -865,6 +865,20 @@ write("cancelled", {
     }],
 })
 
+write("nested", {
+    "schemaVersion": "xceval.pipeline/v1",
+    "name": "Nested pipeline",
+    "artifactsDirectory": "artifacts",
+    "resultsPath": "results",
+    "steps": [{
+        "name": "nested",
+        "command": [
+            "${XCEVAL}", "run", "--results-path", "inner", "--",
+            "/bin/sh", "-c", "trap '' TERM; echo $$ >child.pid; while :; do sleep 0.1; done",
+        ],
+    }],
+})
+
 write("existing", {
     "schemaVersion": "xceval.pipeline/v1",
     "name": "Existing artifact pipeline",
@@ -969,6 +983,40 @@ assert_json "$WORK/pipeline-cancelled.json" \
     'd["passed"] is False and "was cancelled" in d["errors"][0]' \
     "cancelled pipeline report"
 
+"$BIN" pipeline "$PIPELINE_ROOT/nested/xceval.pipeline.json" --set "XCEVAL=$BIN" \
+    --output json >"$WORK/pipeline-nested.json" &
+PIPELINE_PID=$!
+CHILD_PID_FILE="$PIPELINE_ROOT/nested/child.pid"
+for _ in $(seq 1 200); do
+    if [[ -s "$CHILD_PID_FILE" ]]; then break; fi
+    sleep 0.1
+done
+CHILD_PID="$(cat "$CHILD_PID_FILE")"
+kill -TERM "$PIPELINE_PID"
+expect_status 2 "cancelled nested pipeline fails" wait "$PIPELINE_PID"
+if kill -0 "$CHILD_PID" 2>/dev/null; then
+    kill -KILL "$CHILD_PID"
+    echo "Cancelled pipeline left the child of its stage running" >&2
+    exit 1
+fi
+mark "cancelled pipeline stops the child of a nested xceval"
+
+repeat_run() {
+    SHLVL="$1" "$BIN" run --results-path "$WORK/repeat" --operation-id repeat \
+        --state-directory "$WORK/repeat-state" --allow-empty --output json -- /usr/bin/true
+}
+repeat_run 2 >/dev/null
+repeat_run 7 >"$WORK/repeat.json"
+assert_json "$WORK/repeat.json" 'd["replayed"] is True' \
+    "another shell level repeats the same operation"
+mkdir "$WORK/uncollected"
+for attempt in first repeated; do
+    expect_status 2 "$attempt run with unreadable results" \
+        "$BIN" run --results-path "$WORK/uncollected" --operation-id uncollected \
+            --state-directory "$WORK/repeat-state" --output json \
+            -- /bin/sh -c "echo broken >'$WORK/uncollected/a.xcevalresult'; exit 7"
+done
+
 expect_failure "pipeline unresolved variable" \
     "$BIN" pipeline "$PIPELINE_ROOT/existing/xceval.pipeline.json" \
         --include-existing \
@@ -1048,7 +1096,7 @@ assert_json "$LAST_STDOUT" \
     'd["error"]["code"] == "artifact_not_found" and "empty.xcresult" in d["error"]["message"] and "Missing/test" in d["error"]["message"]' \
     "empty export names the bundle and test"
 "$BIN" export "$WORK/empty.xcresult" --xcode "$STUB_XCODE" \
-    --allow-empty --force --output json >"$WORK/export-empty.json"
+    --allow-empty --output json >"$WORK/export-empty.json"
 assert_json "$WORK/export-empty.json" 'd["exportedFiles"] == []' \
     "export allows an explicit empty result"
 "$BIN" export "$WORK/empty.xcresult" --xcode "$STUB_XCODE" \

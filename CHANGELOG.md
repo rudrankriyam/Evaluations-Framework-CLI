@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- A failed `export` no longer leaves its output directory behind, so it can be
+  repeated without `--force`.
+- Repeating `run --operation-id` from another shell no longer reports a conflict
+  when only `SHLVL`, `OLDPWD`, or `_` differ.
+- Repeating a `run --operation-id` whose results could not be collected exits 2,
+  like the first run.
+- `pipeline` waits 4 seconds instead of 2 before it kills a cancelled stage, so
+  that an `xceval` command in the stage can stop its own child first.
+- A cancel that arrives while a command starts is no longer lost. One that
+  arrives after the command ended does not stop its background processes.
+
 ## 1.1.0
 
 ### Exit codes and gates that now fail
