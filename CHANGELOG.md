@@ -22,7 +22,7 @@
 - `pipeline` waits 4 seconds instead of 2 before it kills a cancelled stage. An
   `xceval` command inside another one waits half as long as the outer one, so
   that it can stop its own child first.
-- A cancel that arrives while a command starts is no longer lost. One that
+- A cancel that arrives while a command starts now stops that command. One that
   arrives after the command ended does not stop its background processes.
 
 ## 1.1.0
