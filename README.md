@@ -198,6 +198,9 @@ xceval evidence Candidate.xcevalresult \
   --baseline Baseline.xcevalresult \
   --sample-key /input/id --regressions-only --output json
 
+# When groups share a metric name, put the group first.
+xceval gate Result.xcevalresult --rule "Holdout/Mean of Accuracy>=0.9"
+
 # Enforce absolute and candidate-minus-baseline rules you explicitly declare.
 xceval gate Result.xcevalresult \
   --rule "Mean of Accuracy>=0.9" \
