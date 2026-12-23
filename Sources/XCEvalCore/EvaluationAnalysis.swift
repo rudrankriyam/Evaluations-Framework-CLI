@@ -154,6 +154,23 @@ extension EvaluationArtifact {
         }
     }
 
+    /// Describes samples and evaluators that threw, or `nil` when none did.
+    ///
+    /// The framework leaves these samples out of every aggregate metric.
+    public var runErrorSummary: String? {
+        let errors = root["runErrors"]
+        let counts = [
+            ("sample(s) threw instead of producing a response", "inferenceFailureCount"),
+            ("evaluator call(s) threw", "evaluatorFailureCount")
+        ].compactMap { label, key -> String? in
+            guard let count = errors?[key]?.doubleValue, count > 0 else { return nil }
+            return "\(Int(count)) \(label)"
+        }
+        guard !counts.isEmpty else { return nil }
+        return counts.joined(separator: " and ")
+            + " in a run of \(samples.count) sample(s); aggregate metrics leave them out."
+    }
+
     public func validate() -> EvaluationValidationReport {
         EvaluationValidationReport(
             issues:
@@ -206,6 +223,15 @@ extension EvaluationArtifact {
                     message: """
                         \(invalidCount) result row(s) are not JSON objects.
                         """
+                )
+            )
+        }
+        if let runErrorSummary {
+            issues.append(
+                EvaluationValidationIssue(
+                    severity: .warning,
+                    code: "run_errors",
+                    message: runErrorSummary
                 )
             )
         }

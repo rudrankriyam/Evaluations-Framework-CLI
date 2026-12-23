@@ -271,6 +271,7 @@ public struct XCEvalGateDocument: Codable, Equatable, Sendable {
     public let passed: Bool
     public let rules: [XCEvalGateResult]
     public let deltaRules: [XCEvalDeltaGateResult]?
+    public let runErrors: [String]?
 }
 
 /// Normalized JSON emitted by `xceval convert --output json`.
